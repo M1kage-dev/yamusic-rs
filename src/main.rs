@@ -9,6 +9,7 @@ mod assets;
 mod auth;
 mod client;
 mod config;
+mod decode;
 mod discord;
 mod eq;
 mod fade;
@@ -40,6 +41,8 @@ mod stream;
 #[cfg_attr(target_os = "macos", path = "sys/macos.rs")]
 mod sys;
 mod tags;
+#[cfg(windows)]
+mod thumbbar;
 #[cfg(windows)]
 mod tray;
 mod update;

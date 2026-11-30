@@ -2,11 +2,14 @@
 //! Трея пока нет, поэтому закрытие окна закрывает приложение.
 
 use slint::winit_030::{winit, WinitWindowAccessor};
+use std::io::Read;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 
 /// Как app_id в main.rs и имя .desktop в пакете.
-const APP_ID: &str = unix::APP_ID;
+const APP_ID: &str = "yamusic-rs";
 
 /// Имя и значок в микшере громкости. Звук идёт через ALSA, и без этого PulseAudio и PipeWire
 /// показывают поток как «ALSA plug-in [yamusic-rs]». PULSE_PROP_* читает модуль pulse из
@@ -227,6 +230,159 @@ pub fn refresh_autostart() {
     }
 }
 
-#[path = "unix.rs"]
-mod unix;
-pub use unix::{claim_instance, cleanup, on_wake, wake_existing};
+fn socket_path() -> PathBuf {
+    match std::env::var_os("XDG_RUNTIME_DIR") {
+        Some(dir) => PathBuf::from(dir).join(format!("{APP_ID}.sock")),
+        None => std::env::temp_dir().join(format!("{APP_ID}-{}.sock", std::env::var("USER").unwrap_or_default())),
+    }
+}
+
+static LISTENER: Mutex<Option<UnixListener>> = Mutex::new(None);
+
+/// Занять сокет единственного экземпляра. Сокет остаётся на диске и после падения,
+/// поэтому занятый, но молчащий файл считается брошенным.
+pub fn claim_instance() -> bool {
+    let path = socket_path();
+    let listener = match UnixListener::bind(&path) {
+        Ok(l) => l,
+        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+            if UnixStream::connect(&path).is_ok() {
+                return false;
+            }
+            let _ = std::fs::remove_file(&path);
+            match UnixListener::bind(&path) {
+                Ok(l) => l,
+                Err(_) => return true,
+            }
+        }
+        // Нет доступа к папке — работаем без проверки второго запуска.
+        Err(_) => return true,
+    };
+    *LISTENER.lock().unwrap() = Some(listener);
+    true
+}
+
+/// Второй запуск: попросить работающий экземпляр показать окно.
+pub fn wake_existing() {
+    use std::io::Write;
+    if let Ok(mut s) = UnixStream::connect(socket_path()) {
+        let _ = s.write_all(b"show");
+    }
+}
+
+/// Звать `f` из фонового потока, когда второй запуск просит показать окно.
+/// Пустое соединение — это проверка из `claim_instance`, на неё не реагируем.
+pub fn on_wake(f: impl Fn() + Send + 'static) {
+    let Some(listener) = LISTENER.lock().unwrap().take() else { return };
+    std::thread::spawn(move || {
+        for mut s in listener.incoming().flatten() {
+            let mut buf = [0u8; 4];
+            if s.read(&mut buf).is_ok_and(|n| n > 0) {
+                f();
+            }
+        }
+    });
+}
+
+pub fn cleanup() {
+    let _ = std::fs::remove_file(socket_path());
+}
+
+/// Цветные шрифты COLRv1 для FreeType старше 2.11.
+///
+/// Готовая Skia из skia-binaries (её скачивает skia-bindings 0.157 вместе со Slint 1.19)
+/// собрана с заголовками FreeType 2.11+ и зовёт функции COLRv1. В RHEL 9 и его клонах
+/// FreeType 2.10, этих функций там нет, и сборка падает на компоновке (#198). Здесь эти
+/// функции объявлены в самом приложении: каждая ищет настоящую в системной libfreetype
+/// (`dlsym(RTLD_NEXT)`) и зовёт её, а без неё отвечает «у глифа нет COLRv1». Skia тогда
+/// рисует глиф обычным путём. Со встроенной FreeType (`embed-freetype`) этот модуль не нужен:
+/// символы повторятся.
+#[allow(non_snake_case)]
+mod freetype_colrv1 {
+    use std::ffi::{c_char, c_int, c_long, c_uchar, c_uint, c_void, CStr};
+    use std::sync::OnceLock;
+
+    extern "C" {
+        fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+    }
+
+    /// `RTLD_NEXT` из dlfcn.h (glibc и musl): искать в библиотеках, загруженных после нас.
+    const RTLD_NEXT: *mut c_void = std::ptr::without_provenance_mut(usize::MAX);
+
+    /// Адрес функции в системной FreeType, если она там есть. Ищется один раз.
+    fn system(slot: &'static OnceLock<usize>, name: &CStr) -> Option<usize> {
+        let addr = *slot.get_or_init(|| unsafe { dlsym(RTLD_NEXT, name.as_ptr()) } as usize);
+        (addr != 0).then_some(addr)
+    }
+
+    /// `FT_OpaquePaint` из ftcolor.h: передаётся по значению.
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct OpaquePaint {
+        p: *mut c_uchar,
+        insert_root_transform: c_uchar,
+    }
+
+    #[no_mangle]
+    unsafe extern "C" fn FT_Get_Color_Glyph_Paint(face: *mut c_void, glyph: c_uint, root: c_int, paint: *mut c_void) -> c_uchar {
+        static F: OnceLock<usize> = OnceLock::new();
+        match system(&F, c"FT_Get_Color_Glyph_Paint") {
+            Some(f) => std::mem::transmute::<usize, unsafe extern "C" fn(*mut c_void, c_uint, c_int, *mut c_void) -> c_uchar>(f)(face, glyph, root, paint),
+            None => 0,
+        }
+    }
+
+    #[no_mangle]
+    unsafe extern "C" fn FT_Get_Color_Glyph_ClipBox(face: *mut c_void, glyph: c_uint, clip: *mut c_void) -> c_uchar {
+        static F: OnceLock<usize> = OnceLock::new();
+        match system(&F, c"FT_Get_Color_Glyph_ClipBox") {
+            Some(f) => std::mem::transmute::<usize, unsafe extern "C" fn(*mut c_void, c_uint, *mut c_void) -> c_uchar>(f)(face, glyph, clip),
+            None => 0,
+        }
+    }
+
+    #[no_mangle]
+    unsafe extern "C" fn FT_Get_Paint(face: *mut c_void, opaque: OpaquePaint, paint: *mut c_void) -> c_uchar {
+        static F: OnceLock<usize> = OnceLock::new();
+        match system(&F, c"FT_Get_Paint") {
+            Some(f) => std::mem::transmute::<usize, unsafe extern "C" fn(*mut c_void, OpaquePaint, *mut c_void) -> c_uchar>(f)(face, opaque, paint),
+            None => 0,
+        }
+    }
+
+    #[no_mangle]
+    unsafe extern "C" fn FT_Get_Paint_Layers(face: *mut c_void, iterator: *mut c_void, paint: *mut c_void) -> c_uchar {
+        static F: OnceLock<usize> = OnceLock::new();
+        match system(&F, c"FT_Get_Paint_Layers") {
+            Some(f) => std::mem::transmute::<usize, unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> c_uchar>(f)(face, iterator, paint),
+            None => 0,
+        }
+    }
+
+    #[no_mangle]
+    unsafe extern "C" fn FT_Get_Colorline_Stops(face: *mut c_void, stop: *mut c_void, iterator: *mut c_void) -> c_uchar {
+        static F: OnceLock<usize> = OnceLock::new();
+        match system(&F, c"FT_Get_Colorline_Stops") {
+            Some(f) => std::mem::transmute::<usize, unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> c_uchar>(f)(face, stop, iterator),
+            None => 0,
+        }
+    }
+
+    /// Без системной функции — единичная матрица и нулевой сдвиг, как у грани без
+    /// `FT_Set_Transform`. Skia зовёт её только после успешного `FT_Get_Color_Glyph_Paint`.
+    #[no_mangle]
+    unsafe extern "C" fn FT_Get_Transform(face: *mut c_void, matrix: *mut [c_long; 4], delta: *mut [c_long; 2]) {
+        static F: OnceLock<usize> = OnceLock::new();
+        match system(&F, c"FT_Get_Transform") {
+            Some(f) => std::mem::transmute::<usize, unsafe extern "C" fn(*mut c_void, *mut [c_long; 4], *mut [c_long; 2])>(f)(face, matrix, delta),
+            None => {
+                if !matrix.is_null() {
+                    *matrix = [0x10000, 0, 0, 0x10000];
+                }
+                if !delta.is_null() {
+                    *delta = [0, 0];
+                }
+            }
+        }
+    }
+}
