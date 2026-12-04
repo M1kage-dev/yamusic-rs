@@ -2272,8 +2272,8 @@ impl Api {
     /// у оригинала (`quality=lossless` в get-file-info); у трека без FLAC — mp3, как раньше.
     /// Для докачки с середины — [`Self::stream_again`]: подпись живёт недолго, но вариант файла
     /// остаётся тот, с которого загрузка началась.
-    pub fn stream_url(&self, track_id: &str) -> Res<StreamUrl> {
-        if QUALITY.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+    pub(crate) fn stream_url(&self, track_id: &str, quality: u8) -> Res<StreamUrl> {
+        if quality == 0 {
             match self.file_info(track_id, "lossless", "flac-mp4,flac") {
                 Ok((codec, url)) if codec.starts_with("flac") => {
                     return Ok(StreamUrl { url, format: "FLAC".into(), again: Again::File { quality: "lossless", codec } });
@@ -2282,13 +2282,13 @@ impl Api {
                 Err(e) => crate::config::log(format!("flac {track_id}: {e}")),
             }
         }
-        self.mp3_url(track_id)
+        self.mp3_url(track_id, quality)
     }
 
     /// Прямая ссылка на mp3 и его формат («MP3 320»): сначала download-info (mp3 до 320),
     /// потом get-file-info.
-    pub fn mp3_url(&self, track_id: &str) -> Res<StreamUrl> {
-        match self.stream_url_legacy(track_id) {
+    pub(crate) fn mp3_url(&self, track_id: &str, quality: u8) -> Res<StreamUrl> {
+        match self.stream_url_legacy(track_id, quality) {
             Ok(u) => Ok(u),
             Err(e1) => self
                 .file_info(track_id, "nq", "mp3,aac,he-aac")
@@ -2330,10 +2330,10 @@ impl Api {
         Ok(codec.starts_with("flac").then_some(url))
     }
 
-    fn stream_url_legacy(&self, track_id: &str) -> Res<StreamUrl> {
+    fn stream_url_legacy(&self, track_id: &str, quality: u8) -> Res<StreamUrl> {
         let v = self.get(&format!("/tracks/{track_id}/download-info"), &[])?;
         let arr = v.as_array().ok_or("пустой download-info")?;
-        let pick = pick_variant(arr, QUALITY.load(std::sync::atomic::Ordering::Relaxed)).ok_or("нет вариантов загрузки")?;
+        let pick = pick_variant(arr, quality).ok_or("нет вариантов загрузки")?;
         let key = variant_key(pick);
         let codec = key.codec.to_uppercase();
         let format = match key.bitrate {
