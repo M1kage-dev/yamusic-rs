@@ -187,18 +187,22 @@ component ListContent inherits TouchArea {
             width: title.width + 56px;
             height: 57px;
             enabled: own && App.list-edit == 0;
-        }
-        if own && App.list-edit == 0 && title-ta.has-hover: Rectangle {
-            x: text-x + title.width + 16px;
-            y: 109px;
-            width: 40px;
-            height: 40px;
-            border-radius: 20px;
-            background: pencil-ta.has-hover ? Theme.controls-color-secondary-default-hovered : Theme.controls-color-secondary-default-enabled;
-            Icon { source: Icons.pencil; size: 20px; colorize: Theme.controls-color-secondary-on-default-enabled; }
-            pencil-ta := TouchArea {
-                mouse-cursor: MouseCursor.pointer;
-                clicked => { root.edit-title(); }
+            if own && App.list-edit == 0: Rectangle {
+                x: title.width + 16px;
+                y: 9px;
+                width: 40px;
+                height: 40px;
+                border-radius: 20px;
+                opacity: title-ta.has-hover ? 1 : 0;
+                animate opacity { duration: App.motion ? Theme.duration-transition : 0ms; easing: ease; }
+                background: pencil-ta.has-hover ? Theme.controls-color-secondary-default-hovered : Theme.controls-color-secondary-default-enabled;
+                animate background { duration: App.motion ? Theme.duration-transition : 0ms; }
+                Icon { source: Icons.pencil; size: 20px; colorize: Theme.controls-color-secondary-on-default-enabled; }
+                pencil-ta := TouchArea {
+                    enabled: title-ta.has-hover;
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.edit-title(); }
+                }
             }
         }
         if App.list-edit > 0: Rectangle {
