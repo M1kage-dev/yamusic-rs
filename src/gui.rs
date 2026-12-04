@@ -5546,8 +5546,17 @@ fn register_extra(app: &App) {
     app.on_artist_play_track(|i| {
         with_ctx(|c| {
             let Some((id, name)) = c.current_artist() else { return };
-            let tracks = c.st.borrow().artist_tracks.clone();
-            c.play_tracks(tracks, i.max(0) as usize, ListKind::Artist, &id, &name);
+            let Ok(i) = usize::try_from(i) else { return };
+            let Some(track_id) = c.st.borrow().artist_tracks.get(i).map(|track| track.id.clone()) else { return };
+            let state = c.player.state();
+            if matches!(&state.source, Source::List { kind: ListKind::Artist, id: current, .. } if current == &id)
+                && state.track.as_ref().is_some_and(|track| track.id == track_id) {
+                return c.player.send(Cmd::PlayPause);
+            }
+            if let Some(net) = c.st.borrow().net.clone() {
+                net.play_artist(&c.player, &id, &name, Some(track_id));
+            }
+            c.start();
         })
     });
     app.on_artist_like_track(|i| {
