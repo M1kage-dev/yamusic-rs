@@ -1,5 +1,6 @@
 //! Синхронизация плеера с интерфейсом: нижняя панель, очередь, эквалайзер, тосты и трейлеры.
 
+use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -64,6 +65,7 @@ impl Ctx {
         ui.global::<App>().set_toast_icon(Image::default());
         ui.global::<App>().set_toast(crate::i18n::tr(&msg.into()).into());
         ui.global::<App>().set_toast_link(SharedString::new());
+        ui.global::<App>().set_toast_path(SharedString::new());
         let t = Timer::default();
         let weak = self.ui.clone();
         t.start(TimerMode::SingleShot, Duration::from_secs(4), move || {
@@ -72,6 +74,12 @@ impl Ctx {
             }
         });
         self.st.borrow_mut().toast_timer = Some(t);
+    }
+
+    /// «Сохранено: путь»: клик по тосту показывает файл в папке.
+    pub(super) fn toast_saved(self: &Rc<Self>, path: &Path) {
+        self.toast(format!("Сохранено: {}", path.display()));
+        self.ui().global::<App>().set_toast_path(path.to_string_lossy().as_ref().into());
     }
 
     /// Тост со значком на месте обложки: `unset` приглушает значок (выключенный режим).

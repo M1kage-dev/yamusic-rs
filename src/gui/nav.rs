@@ -329,6 +329,7 @@ pub(super) fn bind(app: &App) {
     app.on_navigate(|page| with_ctx(|c| c.navigate(page, None, true)));
     app.on_go_back(|| with_ctx(|c| c.go_back()));
     app.on_go_forward(|| with_ctx(|c| c.go_forward()));
+    app.on_toast_reveal(|| with_ctx(|c| sys::reveal_file(&c.ui().global::<App>().get_toast_path())));
     app.on_toast_open(|collection| {
         with_ctx(|c| {
             if collection {

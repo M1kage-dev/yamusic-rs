@@ -27,6 +27,9 @@ export global App {
     in property <string> toast-link;
     in property <string> toast-target;
     callback toast-open(bool);
+    // Путь скачанного файла: клик по тосту показывает его в папке.
+    in property <string> toast-path;
+    callback toast-reveal();
     in property <image> toast-cover;
     in property <bool> toast-has-cover;
     // Значок на месте обложки (тосты повтора и перемешивания); приглушён, когда режим выключен.

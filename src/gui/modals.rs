@@ -377,11 +377,12 @@ impl Ctx {
         self.toast(format!("Скачиваем «{}»", t.title));
         std::thread::spawn(move || {
             let vendor = concat!("yamusic-rs ", env!("CARGO_PKG_VERSION"));
-            let res = save_track(&api, &dir, &t, flac, vendor, &AtomicBool::new(false));
-            net.say(match res {
-                Ok(p) => format!("Сохранено: {}", p.display()),
-                Err(e) => format!("Не удалось скачать: {e}"),
-            });
+            match save_track(&api, &dir, &t, flac, vendor, &AtomicBool::new(false)) {
+                Ok(p) => {
+                    let _ = slint::invoke_from_event_loop(move || with_ctx(|c| c.toast_saved(&p)));
+                }
+                Err(e) => net.say(format!("Не удалось скачать: {e}")),
+            }
         });
     }
 
