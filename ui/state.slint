@@ -1,7 +1,7 @@
 // Общее состояние интерфейса (глобал App) и переводы (T).
 // Rust пишет сюда данные и подписывается на колбэки.
 
-import { Page, PlaylistCardAction, PlaylistCardState, ShortcutItem, TrackItem, DiskRow, AboutLine, PinItem, CardItem, ChartRow, HistRow, HistTab, LTab, LBlock, LyricLine, MenuEntry, WaveSettingGroup, WheelEntry, TopArtistItem, InfoLine, VibeRoomItem } from "models.slint";
+import { Page, PlaylistCardAction, PlaylistCardState, ShortcutItem, TrackItem, DiskRow, AboutLine, PinItem, CardItem, ChartRow, HistRow, HistTab, LTab, LBlock, LyricLine, MenuEntry, WaveSettingGroup, WheelEntry, TopArtistItem, InfoLine, VibeRoomItem, PickItem, RadioItem, RadioGroup } from "models.slint";
 
 // Перевод: русская строка → строка выбранного языка (словари оригинала, см. src/i18n.rs).
 // Чтение `lang` внутри t() привязывает текст к языку: при смене он пересчитывается.
@@ -133,6 +133,13 @@ export global App {
     in property <string> track-format;
     in property <[WaveSettingGroup]> wave-settings;
     in-out property <bool> wave-settings-open;
+    in property <[RadioItem]> radio-tiles;
+    in property <[RadioGroup]> radio-groups;
+    // Жанр, чьи поджанры открыты; пусто — вся страница «Радио».
+    in property <string> radio-genre;
+    in property <string> radio-current;
+    callback play-station(string, string);
+    callback open-subgenres(string);
     // Играет волна «Под занятие»: кнопка настроек остаётся, хотя над пятном челка.
     in property <bool> wave-tunable;
     // Меню челки волны (`VibeContextButton`): есть, если волну можно лайкать (`isLikeEnabled`
@@ -237,6 +244,7 @@ export global App {
 
     // Текущий трек: подробности для плеера.
     in property <string> track-version;
+    in property <string> track-album;
     in property <bool> track-explicit;
     in property <bool> has-lyrics;
     in property <bool> can-prev;
@@ -367,8 +375,20 @@ export global App {
     // Страница чарта.
     in property <[ChartRow]> chart-rows;
     in property <bool> chart-loading;
+    in property <image> chart-cover;
+    in property <string> chart-title;
+    in property <string> chart-owner;
+    in property <string> chart-total;
+    in property <string> chart-desc;
+    in property <bool> chart-liked;
+    in property <bool> chart-source;
+    in property <int> chart-current: -1;
     callback chart-play(int);
     callback chart-like(int);
+    callback chart-shuffle();
+    callback chart-like-list();
+    callback chart-download();
+    callback open-chart-menu(length, length);
 
     // История: какие строки сейчас на экране, Rust считает по прокрутке.
     in property <[HistRow]> hist-rows;
@@ -386,6 +406,8 @@ export global App {
 
     // «Смотреть всё»: вкладки и сетка карточек.
     in property <string> grid-title;
+    // Описание поста под заголовком.
+    in property <string> grid-desc;
     in property <[string]> grid-tabs;
     in property <int> grid-tab;
     in property <[CardItem]> grid-cards;
@@ -432,6 +454,29 @@ export global App {
     in property <bool> hide-nav-trends;
     in property <bool> hide-nav-concerts;
     in property <bool> hide-nav-nonmusic;
+    // Классический интерфейс — как приложение Яндекс Музыки из Microsoft Store.
+    in property <bool> classic;
+    pure callback blurred(image) -> image;
+    // Верх каждого ряда сетки и последним числом низ: `kind`, колонки, ширина карточки, число карточек.
+    pure callback grid-rows(string, int, float, int) -> [length];
+    // Высота карусели блока: обложка и самая высокая подпись.
+    pure callback feed-height(int, float, int) -> length;
+    in property <string> list-owner;
+    in property <string> list-total;
+    callback shuffle-header();
+    callback open-sort-menu(string, length, length);
+    callback refresh-page();
+    callback artist-wave();
+    callback like-queue(int);
+    // Поиск классического интерфейса: подсказки по мере ввода, результаты по Enter.
+    in property <int> search-focus;
+    in property <bool> suggest-open;
+    in property <CardItem> suggest-best;
+    in property <[string]> suggest-texts;
+    callback search-typed(string);
+    callback search-submit(string);
+    callback search-dismiss();
+    callback open-best();
     callback toggle-navbar();
 
     // Меню профиля и настройки.
@@ -523,6 +568,7 @@ export global App {
     callback list-pin();
     callback list-like();
     callback open-list-menu(length, length);
+    callback open-artist-menu(length, length);
     callback row-menu(string, int, length, length);
     callback artist-play-track(int);
     callback artist-like-track(int);
@@ -593,4 +639,30 @@ export global App {
     callback close();
 
     pure callback format-time(float) -> string;
+}
+
+// Окна классического интерфейса.
+export global Dialogs {
+    in-out property <bool> lyrics-open;
+    in property <string> lyrics-title;
+    in property <string> lyrics-artists;
+    in property <string> lyrics-text;
+    in property <string> lyrics-writers;
+    in property <image> lyrics-cover;
+    in property <bool> lyrics-loading;
+    // Ширина самой длинной строки: по ней окно.
+    in property <length> lyrics-width;
+    callback lyrics-artist();
+
+    in-out property <bool> picker-open;
+    in property <[PickItem]> picker;
+    callback picker-filter(string);
+    callback picker-pick(string);
+    callback picker-create(string);
+
+    // create, rename, describe, delete; пусто — окна нет.
+    in-out property <string> prompt;
+    in property <string> prompt-text;
+    in property <string> prompt-value;
+    callback prompt-accept(string);
 }

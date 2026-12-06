@@ -7,15 +7,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use slint::{Color, ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
-use yamusic_core::api::{Card, Track};
-use yamusic_core::api::landing::{parse_block, BlockDef, LBlock as Block, LCard as Card2};
+use yamusic_core::api::{Card, Playlist, Track};
+use yamusic_core::api::landing::{block_entities, parse_block, BlockDef, LBlock as Block, LCard as Card2};
 use yamusic_core::data::net_store::Data;
 use yamusic_core::fmt::group_digits;
 use yamusic_core::player::{Cmd, ListKind, Source};
 
 use crate::platform::sys;
 
-use crate::gui::{playlist_cards, with_ctx, App, ChartRow, Ctx, LBlock, LCard, LTab, Page};
+use crate::gui::{classic, playlist_cards, with_ctx, App, Icons, ChartRow, Ctx, LBlock, LCard, LTab, Page};
 use crate::gui::covers::CoverModel;
 use crate::gui::player_ui::rgb;
 use super::super::covers::Cover;
@@ -35,7 +35,11 @@ struct LandingState {
     model: Option<Rc<VecModel<LBlock>>>,
     chart_shown: Option<Arc<Data>>,
     chart_tracks: Vec<Track>,
+    chart_playlist: Option<Playlist>,
 }
+
+/// Чарт, если сервер не прислал плейлист.
+const CHART_ID: &str = "414787002:1076";
 
 thread_local! {
     static LS: RefCell<LandingState> = RefCell::new(LandingState::default());
@@ -76,14 +80,23 @@ pub(in crate::gui) fn card_cover(target: &str) -> Option<String> {
     LS.with(|l| l.borrow().cards.iter().flatten().find(|c| c.target == target).and_then(|c| c.covers.first().cloned()))
 }
 
+/// Карточки блока `block`, которые сейчас на экране.
+pub(in crate::gui) fn feed_cards(block: i32) -> Vec<Card2> {
+    LS.with(|l| l.borrow().cards.get(block.max(0) as usize).cloned()).unwrap_or_default()
+}
+
 /// У afisha другие размеры картинок: только 100, 200 и 400.
 fn afisha_size(px: u32) -> u32 {
     [100, 200, 400].into_iter().find(|&s| s >= px).unwrap_or(400)
 }
 
 /// Карточка блока лендинга для сетки «Смотреть всё».
+fn chart_target(p: Option<&Playlist>) -> String {
+    p.map_or_else(|| format!("playlist:{CHART_ID}"), |p| yamusic_core::api::target::playlist(&p.uid, &p.kind))
+}
+
 fn grid_card(c: Card2) -> Card {
-    Card { title: c.title, subtitle: c.subtitle, year: c.sub2, likes: c.likes, covers: c.covers, round: c.round, explicit: c.explicit, target: c.target, kind: c.kind }
+    Card { title: c.title, subtitle: c.subtitle, year: c.sub2, likes: c.likes, covers: c.covers, round: c.round, explicit: c.explicit, target: c.target, kind: c.kind, lines: Default::default() }
 }
 
 impl Ctx {
@@ -156,6 +169,8 @@ impl Ctx {
         let Some(net) = self.st.borrow().net.clone() else { return };
         let landing_key = self.st.borrow().browse.landing_key.clone().unwrap_or_default();
         let (title, skel) = match page {
+            Page::Trends if app.get_classic() => ("Главное", Some("classic-main")),
+            Page::Nonmusic if app.get_classic() => ("Подкасты и книги", Some("classic-books")),
             Page::Trends => ("Для вас и Тренды", Some("main")),
             Page::Nonmusic => ("Книги и подкасты", Some("non_music")),
             Page::Concerts => ("Концерты", None),
@@ -259,6 +274,12 @@ impl Ctx {
                 l.defs = defs.clone();
                 l.model = Some(model);
             });
+            for (i, def) in defs.iter().enumerate() {
+                if let Some(b) = sk.and_then(|sk| sk.inline.get(&def.id)) {
+                    LS.with(|l| l.borrow_mut().shown[i] = Some(Arc::new(Data::Block(b.clone()))));
+                    self.landing_set(i, def, Some(b));
+                }
+            }
         }
 
         // Первые блоки грузятся сразу, остальные — по мере того, как приходят верхние,
@@ -305,6 +326,9 @@ impl Ctx {
             cards = b.tabs[tab].2.clone();
             tabs = b.tabs.iter().map(|t| (t.0.clone(), t.1.clone())).collect();
         }
+        if def.kind == "PERSONAL_PLAYLISTS" && def.id.starts_with("classic-") {
+            kind = "PERSONAL".into();
+        }
         match def.kind.as_str() {
             "CONCERTS_BIG" => cards.truncate(5),
             "CONCERTS_GRID" => cards = cards.into_iter().skip(5).collect(),
@@ -323,12 +347,14 @@ impl Ctx {
             "LIKES_AND_HISTORY" => (58.0, 48.0),
             "ALBUM_PROMO" => (80.0, 321.0),
             "SIMPLE_ALBUM_PROMO" => (64.0, 64.0),
+            "NEW_RELEASES" | "EDITORIAL_NEW_RELEASES" if self.st.borrow().cfg.skin == "classic" => (191.0, 282.0),
             "NEW_RELEASES" | "EDITORIAL_NEW_RELEASES" => (64.0, 282.0),
             "SETS_BY_WAVES" | "WAVES" | "EDITORIAL_WAVES" | "META_TAG_WAVE" => (321.0, 0.0),
             "CONCERTS_BIG" => (333.0, 0.0),
             "CONCERTS_PERSONAL" | "CONCERTS_TOP" | "VIEWED_CONCERTS" | "CONCERTS_GRID" => (265.0, 0.0),
             "DONATIONS" => (156.0, 0.0),
             "MIXES_MUSIC" | "MIXES_GRID" => (115.0, 99.0),
+            "EDITORIAL_PROMOTIONS" if self.st.borrow().cfg.skin == "classic" => (620.0, 0.0),
             "EDITORIAL_PROMOTIONS" => (356.0, 0.0),
             "CONTINUE_LISTEN" => (58.0, 0.0),
             "IN_STYLE" => (186.0, 0.0),
@@ -587,7 +613,7 @@ impl Ctx {
             });
             let id = id.unwrap_or_default();
             let id = id.trim_start_matches("playlist:").to_string();
-            let id = if kind == "CHART_TRACKS" { "414787002:1076".to_string() } else { id };
+            let id = if kind == "CHART_TRACKS" { CHART_ID.to_string() } else { id };
             return self.play_tracks(tracks, i, ListKind::Playlist, &id, &title);
         }
         if kind == "SPECIAL" {
@@ -643,7 +669,7 @@ impl Ctx {
         }
         // «Смотреть всё»: карточки блока сеткой.
         let cards: Vec<Card> = LS.with(|l| l.borrow().cards.get(b).cloned()).unwrap_or_default().into_iter().map(grid_card).collect();
-        let key = format!("landing-{}", def.id);
+        let key = format!("landing-{}-{}", def.kind, def.id);
         self.st.borrow_mut().browse.cards.insert(key.clone(), cards);
         self.st.borrow_mut().browse.grid_titles.insert(key.clone(), def.title.clone());
         self.navigate(Page::Grid, Some(key), true);
@@ -677,6 +703,7 @@ impl Ctx {
             Some(Ok(data)) => {
                 app.set_chart_loading(false);
                 if LS.with(|l| l.borrow().chart_shown.as_ref().is_some_and(|d| Arc::ptr_eq(d, &data))) {
+                    self.update_chart_current();
                     return;
                 }
                 let Data::Block(b) = &*data else { return };
@@ -698,13 +725,122 @@ impl Ctx {
                         }
                     });
                 }
+                let p = b.playlist.as_ref();
+                let title = p.filter(|p| !p.title.is_empty()).map(|p| p.title.clone()).unwrap_or_else(|| crate::i18n::tr("Чарт"));
+                let owner = p.filter(|p| !p.owner.is_empty() && !p.generated).map(|p| p.owner.clone()).unwrap_or_else(|| "Яндекс Музыка".into());
+                app.set_chart_title(title.into());
+                app.set_chart_owner(owner.into());
+                app.set_chart_total(classic::tracks_total(&b.tracks).into());
+                app.set_chart_desc(p.map(|p| p.description.clone()).unwrap_or_default().into());
+                let target = chart_target(p);
+                app.set_chart_liked(self.st.borrow().collection.liked_playlists.contains(&target));
+                app.set_chart_cover(Image::default());
+                if let Some(uri) = p.and_then(|p| p.covers.first().map(String::as_str)).or_else(|| b.tracks.first().and_then(|t| t.cover.as_deref())) {
+                    let size = self.size_for(216.0);
+                    let w = self.ui.clone();
+                    self.images.get(&yamusic_core::api::pic(uri, size), size, move |img| {
+                        if let Some(ui) = w.upgrade() {
+                            ui.global::<App>().set_chart_cover(img.clone());
+                        }
+                    });
+                }
                 app.set_chart_rows(ModelRc::from(rows));
                 LS.with(|l| {
                     let mut l = l.borrow_mut();
                     l.chart_shown = Some(data.clone());
                     l.chart_tracks = b.tracks.clone();
+                    l.chart_playlist = b.playlist.clone();
                 });
+                self.update_chart_current();
             }
+        }
+    }
+
+    /// `playlist:UID:KIND` открытого чарта; `None`, пока он не загружен.
+    pub(in crate::gui) fn chart_target(&self) -> Option<String> {
+        LS.with(|l| {
+            let l = l.borrow();
+            (l.chart_shown.is_some() || !l.chart_tracks.is_empty()).then(|| chart_target(l.chart_playlist.as_ref()))
+        })
+    }
+
+    /// `UID:KIND` и название чарта.
+    fn chart_id(&self) -> (String, String) {
+        LS.with(|l| match &l.borrow().chart_playlist {
+            Some(p) => (format!("{}:{}", p.uid, p.kind), if p.title.is_empty() { crate::i18n::tr("Чарт") } else { p.title.clone() }),
+            None => (CHART_ID.into(), crate::i18n::tr("Чарт")),
+        })
+    }
+
+    /// Строка играющего трека чарта и играет ли сам чарт.
+    pub(in crate::gui) fn update_chart_current(&self) {
+        let ui = self.ui();
+        let app = ui.global::<App>();
+        let s = self.player.state();
+        let (id, _) = self.chart_id();
+        let same = matches!(&s.source, Source::List { kind: ListKind::Playlist, id: current, .. } if *current == id);
+        app.set_chart_source(same);
+        let cur = if same { s.track.as_ref().and_then(|t| LS.with(|l| l.borrow().chart_tracks.iter().position(|x| x.id == t.id))) } else { None };
+        app.set_chart_current(cur.map_or(-1, |i| i as i32));
+    }
+
+    fn chart_shuffle(self: &Rc<Self>) {
+        if self.ui().global::<App>().get_chart_source() {
+            self.player.send(Cmd::PlayPause);
+            return;
+        }
+        let tracks = LS.with(|l| l.borrow().chart_tracks.clone());
+        if tracks.is_empty() {
+            return;
+        }
+        if !self.player.state().shuffle {
+            self.player.send(Cmd::Shuffle(true));
+        }
+        let (id, title) = self.chart_id();
+        self.play_tracks(tracks, 0, ListKind::Playlist, &id, &title);
+    }
+
+    fn open_chart_menu(self: &Rc<Self>, x: f32, y: f32) {
+        let ui = self.ui();
+        let icons = ui.global::<Icons>();
+        let has_tracks = LS.with(|l| !l.borrow().chart_tracks.is_empty());
+        let mut items = Vec::new();
+        if has_tracks {
+            items.push(self.menu_entry("chart-shuffle", "Перемешать", icons.get_m_vibe(), false));
+        }
+        items.push(self.menu_entry("chart-vibe", "Моя волна по плейлисту", icons.get_m_vibe(), false));
+        if has_tracks {
+            items.push(self.menu_entry("chart-playlist", "Добавить в плейлист", icons.get_m_add_playlist(), true));
+        }
+        items.push(self.menu_entry("chart-share", "Поделиться", icons.get_m_share(), true));
+        self.st.borrow_mut().menu.track = None;
+        self.show_menu(items, x, y, true);
+    }
+
+    pub(in crate::gui) fn chart_menu_action(self: &Rc<Self>, rest: &str) {
+        let (id, title) = self.chart_id();
+        let Some((uid, kind)) = id.split_once(':') else { return };
+        match rest {
+            "shuffle" => self.chart_shuffle(),
+            "vibe" => {
+                self.player.send(Cmd::Wave(Source::Seed { station: format!("playlist:{uid}_{kind}"), header: "Моя волна по плейлисту".into(), title }));
+                self.start();
+            }
+            "playlist" => {
+                let tracks = LS.with(|l| l.borrow().chart_tracks.clone());
+                self.open_picker(tracks, title);
+            }
+            "share-link" => {
+                sys::copy_text(&format!("https://music.yandex.ru/users/{uid}/playlists/{kind}"));
+                self.toast("Ссылка скопирована");
+            }
+            "share-html" => {
+                sys::copy_text(&format!(
+                    r#"<iframe frameborder="0" style="border:none;width:100%;height:450px;" width="100%" height="450" src="https://music.yandex.ru/iframe/playlist/{uid}/{kind}"></iframe>"#
+                ));
+                self.toast("HTML-код скопирован");
+            }
+            _ => {}
         }
     }
 
@@ -712,8 +848,14 @@ impl Ctx {
         LS.with(|l| {
             let mut l = l.borrow_mut();
             l.chart_shown = None;
+            l.chart_playlist = None;
         });
-        self.ui().global::<App>().set_chart_rows(ModelRc::default());
+        let ui = self.ui();
+        let app = ui.global::<App>();
+        app.set_chart_rows(ModelRc::default());
+        app.set_chart_cover(Image::default());
+        app.set_chart_current(-1);
+        app.set_chart_source(false);
     }
 
     /// «Смотреть всё»: всё содержимое блока, у коллекции — с вкладками.
@@ -726,6 +868,7 @@ impl Ctx {
         let label_releases = key.starts_with("label-releases:");
         let by_popularity = app.get_grid_label_popular();
         app.set_grid_title(title.into());
+        app.set_grid_desc(SharedString::default());
         app.set_grid_tabs(ModelRc::default());
         app.set_grid_cards(ModelRc::default());
         app.set_grid_create(false);
@@ -745,7 +888,13 @@ impl Ctx {
             let one = |r: Result<Vec<Card>, String>| r.map(|c| vec![(String::new(), c)]);
             // Заголовок подборки — название тега из ответа, как у TagPage оригинала.
             let mut title = None;
+            let mut desc = String::new();
             let res = match block {
+                "post" => one(net.api.promotion(arg).map(|(t, d, c)| {
+                    title = Some(t).filter(|t| !t.is_empty());
+                    desc = d;
+                    c
+                })),
                 "tag" => one(net.api.tag_playlists(arg).map(|(t, c)| {
                     title = Some(t).filter(|t| !t.is_empty());
                     c
@@ -774,7 +923,15 @@ impl Ctx {
                 "podcasts-chart" => one(net.api.get_raw("/chart/podcasts").map(|v| parse_block("PODCASTS_CHART_ALBUMS", &v).cards.into_iter().map(grid_card).collect())),
                 "liked-nonmusic" => one(net.api.liked_nonmusic(&net.uid)),
                 "disliked-artists" => one(net.api.disliked_artists(&net.uid).map(|list| list.iter().map(yamusic_core::api::artist_card).collect())),
-                _ => Ok(vec![(String::new(), cached)]),
+                _ => {
+                    let full = key
+                        .strip_prefix("landing-")
+                        .and_then(|k| k.split_once('-'))
+                        .and_then(|(kind, id)| block_entities(&net.api, kind, id).ok())
+                        .map(|b| b.cards.into_iter().map(grid_card).collect::<Vec<_>>())
+                        .filter(|full| full.len() > cached.len());
+                    Ok(vec![(String::new(), full.unwrap_or(cached))])
+                }
             };
             let _ = slint::invoke_from_event_loop(move || {
                 with_ctx(|c| {
@@ -795,6 +952,7 @@ impl Ctx {
                                 c.ui().global::<App>().set_grid_title(t.as_str().into());
                                 c.st.borrow_mut().browse.grid_titles.insert(key.clone(), t);
                             }
+                            app.set_grid_desc(desc.into());
                             c.st.borrow_mut().browse.grid = tabs;
                             c.show_grid_tab();
                         }
@@ -875,9 +1033,26 @@ pub(super) fn register(app: &App) {
     app.on_chart_play(|i| {
         with_ctx(|c| {
             let tracks = LS.with(|l| l.borrow().chart_tracks.clone());
-            c.play_tracks(tracks, i.max(0) as usize, ListKind::Playlist, "414787002:1076", "Чарт");
+            let (id, title) = c.chart_id();
+            c.play_tracks(tracks, i.max(0) as usize, ListKind::Playlist, &id, &title);
         })
     });
+    app.on_chart_shuffle(|| with_ctx(|c| c.chart_shuffle()));
+    app.on_chart_like_list(|| {
+        with_ctx(|c| {
+            let Some(target) = c.chart_target() else { return };
+            let (_, title) = c.chart_id();
+            c.toggle_playlist_like(&target, &title);
+        })
+    });
+    app.on_chart_download(|| {
+        with_ctx(|c| {
+            let tracks = LS.with(|l| l.borrow().chart_tracks.clone());
+            let (_, title) = c.chart_id();
+            c.download_list(title, tracks);
+        })
+    });
+    app.on_open_chart_menu(|x, y| with_ctx(|c| c.open_chart_menu(x, y)));
     app.on_chart_like(|i| {
         with_ctx(|c| {
             let Some(t) = LS.with(|l| l.borrow().chart_tracks.get(i.max(0) as usize).cloned()) else { return };

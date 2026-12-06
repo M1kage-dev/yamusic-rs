@@ -6,7 +6,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer, Timer};
-use yamusic_core::api::{target, Album, Card, Pin, Playlist, Track};
+use yamusic_core::api::{target, Album, Card, Pin, Playlist, RadioStation, Track};
 use yamusic_core::config::Config;
 use yamusic_core::data::net_store::{Data, Net};
 use yamusic_core::player::trailer::Trailer;
@@ -179,6 +179,24 @@ pub(super) struct PlaybackUiState {
     pub plays_sent: u64,
 }
 
+/// Станции «Радио» классического интерфейса.
+#[derive(Default)]
+pub(super) struct RadioState {
+    pub stations: Option<Vec<RadioStation>>,
+    pub tiles: Vec<RadioStation>,
+    pub requested: bool,
+    pub shown: bool,
+    /// Жанр, чьи поджанры открыты.
+    pub genre: Option<String>,
+}
+
+#[derive(Default)]
+pub(super) struct ClassicState {
+    pub radio: RadioState,
+    /// Порядок «Альбомов» и «Исполнителей»: `albums` → `title`.
+    pub sort: HashMap<String, String>,
+}
+
 pub(super) struct State {
     pub cfg: Config,
     pub dark: bool,
@@ -200,6 +218,7 @@ pub(super) struct State {
     pub menu: MenuState,
     pub lyrics: LyricsState,
     pub playback: PlaybackUiState,
+    pub classic: ClassicState,
 }
 
 impl State {
@@ -223,6 +242,7 @@ impl State {
             menu: MenuState::default(),
             lyrics: LyricsState::default(),
             playback: PlaybackUiState::default(),
+            classic: ClassicState::default(),
         }
     }
 

@@ -10,10 +10,12 @@ export component PlaylistCardActions inherits Rectangle {
     in property <string> target;
     in property <string> title;
     property <PlaylistCardState> state: App.playlist-card-state(target, App.playlist-card-revision);
+    property <brush> ink: App.classic ? #e6e6e6 : Theme.controls-color-secondary-on-default-enabled;
     border-radius: Theme.radius-size-l;
     background: #00000059;
 
     CircleButton {
+        icon-color: root.ink;
         x: 12px;
         y: parent.height - self.height - 12px;
         diameter: 48px;
@@ -21,6 +23,7 @@ export component PlaylistCardActions inherits Rectangle {
         clicked => { App.playlist-card-action(PlaylistCardAction.play, root.target, root.title, 0px, 0px); }
     }
     CircleButton {
+        icon-color: root.ink;
         x: parent.width - self.width - 12px;
         y: 12px;
         diameter: 36px;
@@ -29,6 +32,7 @@ export component PlaylistCardActions inherits Rectangle {
         clicked => { App.playlist-card-action(PlaylistCardAction.pin, root.target, root.title, 0px, 0px); }
     }
     if root.state.trailer: CircleButton {
+        icon-color: root.ink;
         x: 12px;
         y: parent.height - self.height - 68px;
         diameter: 36px;
@@ -37,6 +41,7 @@ export component PlaylistCardActions inherits Rectangle {
         clicked => { App.playlist-card-action(PlaylistCardAction.trailer, root.target, root.title, 0px, 0px); }
     }
     if root.state.can-like: CircleButton {
+        icon-color: root.ink;
         x: parent.width - self.width - 12px;
         y: parent.height - self.height - 12px;
         diameter: 36px;
@@ -45,6 +50,7 @@ export component PlaylistCardActions inherits Rectangle {
         clicked => { App.playlist-card-action(PlaylistCardAction.like, root.target, root.title, 0px, 0px); }
     }
     CircleButton {
+        icon-color: root.ink;
         x: parent.width - self.width - (root.state.can-like ? 56px : 12px);
         y: parent.height - self.height - 12px;
         diameter: 36px;

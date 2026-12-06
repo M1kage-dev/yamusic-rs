@@ -1169,7 +1169,7 @@ component PageTabs inherits Rectangle {
 }
 
 // Отступ снизу после блока, как у оригинала.
-component BlockView inherits VerticalLayout {
+export component BlockView inherits VerticalLayout {
     in property <LBlock> block;
     in property <int> index;
     // Курсор над страницей (в координатах колонки блоков): стрелки карусели видны только у блока под ним.

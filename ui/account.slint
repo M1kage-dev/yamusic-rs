@@ -522,6 +522,29 @@ export component SettingsPage inherits Rectangle {
                     clicked => { App.setting("mode:lite"); }
                 }
             }
+            VerticalLayout {
+                spacing: 16px;
+                Label {
+                    height: 24px;
+                    text: T.t("Интерфейс");
+                    vertical-alignment: center;
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: Theme.controls-color-primary-text-enabled-variant;
+                }
+                ModeOption {
+                    title: T.t("Современный");
+                    desc: T.t("Как в приложении для компьютера");
+                    selected: !App.classic;
+                    clicked => { App.setting("skin:modern"); }
+                }
+                ModeOption {
+                    title: T.t("Классический");
+                    desc: T.t("Как в старом приложении из Microsoft Store");
+                    selected: App.classic;
+                    clicked => { App.setting("skin:classic"); }
+                }
+            }
             SettingItem {
                 title: T.t("Движение волны");
                 desc: T.t("Пятно «Моей волны» откликается на музыку. Нагружает процессор");

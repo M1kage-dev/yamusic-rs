@@ -12,7 +12,7 @@ use yamusic_core::player::{Cmd, ListKind, Source};
 
 use crate::platform::sys;
 
-use super::{playlist_cards, with_ctx, App, Ctx, Icons, MenuEntry, Page};
+use super::{classic, playlist_cards, with_ctx, App, Ctx, Icons, MenuEntry, Page};
 
 /// Исполнители трека для меню: за составным идут его части, как в ArtistItem оригинала.
 fn menu_artists(t: &Track) -> Vec<&Named> {
@@ -50,6 +50,7 @@ impl Ctx {
         let icons = ui.global::<Icons>();
         let liked = self.player.is_liked(&t.id);
         let current = self.player.state().track.is_some_and(|c| c.id == t.id);
+        let classic = ui.global::<App>().get_classic();
         let mut items = vec![
             self.menu_entry("like", if liked { "Удалить из «Мне нравится»" } else { "Нравится" }, if liked { icons.get_m_liked() } else { icons.get_m_like() }, false),
             self.menu_entry("trailer", "Трейлер", icons.get_m_trailer(), false),
@@ -69,7 +70,7 @@ impl Ctx {
             items.push(self.menu_entry("queue", "Открыть очередь", icons.get_m_queue(), false));
         }
         items.push(self.menu_entry("playlist", "Добавить в плейлист", icons.get_m_add_playlist(), true));
-        if t.lyrics && current {
+        if t.lyrics && (current || classic) {
             items.push(self.menu_entry("lyrics", "Показать текст песни", icons.get_m_lyrics(), false));
         }
         items.push(self.menu_entry("share", "Поделиться", icons.get_m_share(), true));
@@ -89,6 +90,11 @@ impl Ctx {
         let about = if t.is_chapter() { "О главе" } else if t.is_episode() { "О выпуске" } else { "О треке" };
         items.push(self.menu_entry("info", about, icons.get_m_info(), false));
         items.push(self.menu_entry("complain", "Сообщить о проблеме", icons.get_m_complain(), false));
+        if classic {
+            let removable = below && ui.global::<App>().get_page() == Page::List && self.own_playlist().is_some();
+            let place = if below { classic::Place::Row } else { classic::Place::Player };
+            classic::track_menu(&mut items, &t, place, liked, removable);
+        }
         self.st.borrow_mut().menu.track = Some(t);
         self.show_menu(items, x, y, below);
         self.load_menu_playlists();
@@ -148,6 +154,9 @@ impl Ctx {
             if pinned { icons.get_m_unpin() } else { icons.get_m_pin() },
             false,
         )];
+        if app.get_classic() && !likes && !l.tracks.is_empty() {
+            items.push(self.menu_entry("list-shuffle", "Перемешать", icons.get_m_vibe(), false));
+        }
         if !likes && !app.get_list_own() {
             items.push(self.menu_entry(
                 "list-like",
@@ -240,7 +249,8 @@ impl Ctx {
             },
             self.menu_entry("artist-share", "Поделиться", icons.get_m_share(), false),
         ];
-        self.show_menu(items, x, y, false);
+        let below = ui.global::<App>().get_classic();
+        self.show_menu(items, x, y, below);
     }
 
     /// Меню у курсора: «Копировать» для выделенного текста или «Скопировать изображение».
@@ -283,6 +293,7 @@ impl Ctx {
         let app = ui.global::<App>();
         app.set_menu_width(275.0);
         app.set_menu_themed(app.get_page() != Page::Wave && !app.get_fullscreen());
+        let items = if app.get_classic() { classic::menu(items) } else { items };
         app.set_menu_below(below);
         app.set_menu_avatars(false);
         app.set_menu_items(ModelRc::from(Rc::new(VecModel::from(items))));
@@ -342,6 +353,9 @@ impl Ctx {
             self.playlist_card_menu_action(action);
             return;
         }
+        if let Some(sort) = id.strip_prefix("classic-sort:") {
+            return self.classic_sort(sort);
+        }
         if matches!(id, "label-sort-popular" | "label-sort-date") {
             let ui = self.ui();
             let app = ui.global::<App>();
@@ -382,8 +396,13 @@ impl Ctx {
             }
             return;
         }
+        if let Some(rest) = id.strip_prefix("chart-") {
+            self.chart_menu_action(rest);
+            return;
+        }
         if let Some(rest) = id.strip_prefix("list-") {
             match rest {
+                "shuffle" => self.shuffle_header(),
                 "pin" => {
                     if let Some(t) = self.list_target() {
                         self.toggle_pin(t);
@@ -420,6 +439,12 @@ impl Ctx {
                     self.player.send(Cmd::Wave(Source::Seed { station, header: header.into(), title: l.title.clone() }));
                     self.start();
                 }
+                "rename" | "describe" | "delete" if self.ui().global::<App>().get_classic() => self.open_prompt(rest),
+                "playlist" if self.ui().global::<App>().get_classic() => {
+                    let Some(data) = self.list() else { return };
+                    let Data::List(l) = &*data else { return };
+                    self.open_picker(l.tracks.clone(), l.title.clone());
+                }
                 "rename" => self.ui().global::<App>().set_list_edit_request(1),
                 "describe" => self.ui().global::<App>().set_list_edit_request(2),
                 "cover" => self.list_change_cover(),
@@ -437,7 +462,7 @@ impl Ctx {
         let Some(t) = self.st.borrow().menu.track.clone() else { return };
         let net = self.st.borrow().net.clone();
         match id {
-            "like" => self.like(t),
+            "like" | "unlike" => self.like(t),
             "trailer" => self.play_trailer(format!("tracks/{}", t.id)),
             "vibe" => {
                 self.player.send(Cmd::Wave(Source::Seed { station: format!("track:{}", t.id), header: "Моя волна по треку".into(), title: t.title.clone() }));
@@ -459,7 +484,13 @@ impl Ctx {
                     if added { net.dislike_saved(track) } else { net.forget("dislikes") }
                 }))));
             }
+            "lyrics" if self.ui().global::<App>().get_classic() => self.open_lyrics(t),
             "lyrics" => self.open_fullscreen(2),
+            "playlist" if self.ui().global::<App>().get_classic() => {
+                let title = t.title.clone();
+                self.open_picker(vec![t], title);
+            }
+            "remove" => self.remove_from_list(t),
             "queue" => self.open_fullscreen(1),
             "share-link" => {
                 sys::copy_text(&track_link(&t));
@@ -477,7 +508,7 @@ impl Ctx {
                 sys::copy_text(&iframe_code(&frame, 614, 244, &msg));
                 self.toast("HTML-код скопирован");
             }
-            "album" => {
+            "album" | "podcast" => {
                 if let Some(a) = &t.album_id {
                     self.ui().global::<App>().set_fullscreen(false);
                     self.navigate(Page::List, Some(target::album(a)), true);

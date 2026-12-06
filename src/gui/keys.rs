@@ -465,6 +465,8 @@ impl Ctx {
             app.set_submenu_open(-1);
         } else if app.get_menu_open() {
             app.set_menu_open(false);
+        } else if self.close_dialog() {
+            return true;
         } else if app.get_hint_open() {
             app.set_hint_open(false);
         } else if app.get_account_sub() >= 0 {
@@ -486,7 +488,7 @@ impl Ctx {
             return false;
         } else if app.get_cover_open() {
             app.set_cover_open(false);
-        } else if app.get_wave_settings_open() && app.get_page() == Page::Wave {
+        } else if app.get_wave_settings_open() && (app.get_classic() || app.get_page() == Page::Wave) {
             app.set_wave_settings_open(false);
         } else if app.get_wave_menu_open() && app.get_page() == Page::Wave {
             app.set_wave_menu_open(false);

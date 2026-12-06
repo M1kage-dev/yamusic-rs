@@ -194,7 +194,7 @@ impl Ctx {
                 st.cfg.theme = mode.to_string();
                 st.cfg.save();
             }
-            ui.global::<Theme>().set_dark(app.get_page() == Page::Wave || dark);
+            ui.global::<Theme>().set_dark(self.page_dark(app.get_page()));
             return;
         }
         if id == "explicit" {
@@ -234,6 +234,15 @@ impl Ctx {
                 }
                 let mut st = self.st.borrow_mut();
                 st.cfg.mode = if lite { "lite" } else { "smooth" }.to_string();
+                st.cfg.save();
+            }
+            "skin:modern" | "skin:classic" => {
+                let classic = id == "skin:classic";
+                app.set_classic(classic);
+                yamusic_core::api::CLASSIC.store(classic, Ordering::Relaxed);
+                super::shell::rescale(&ui, true);
+                let mut st = self.st.borrow_mut();
+                st.cfg.skin = if classic { "classic" } else { "modern" }.to_string();
                 st.cfg.save();
             }
             "less-ai" => {
@@ -394,6 +403,12 @@ impl Ctx {
     }
 
     /// Скачать список в «Музыка/Яндекс Музыка/<папка>», по одному треку, с прогрессом.
+    /// Скачать треки в папку с названием списка.
+    pub(super) fn download_list(self: &Rc<Self>, title: String, tracks: Vec<Track>) {
+        let (folder, naming) = list_dir(None, &title);
+        self.download_tracks(folder, naming, tracks);
+    }
+
     fn download_tracks(self: &Rc<Self>, folder: std::path::PathBuf, naming: Naming, tracks: Vec<Track>) {
         if tracks.is_empty() {
             return;

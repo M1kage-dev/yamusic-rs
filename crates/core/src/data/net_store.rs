@@ -155,8 +155,18 @@ fn fetch(api: &Api, uid: &str, key: &str) -> Res<Data> {
         }
         "playlists" => api.playlists(uid).map(Data::Playlists),
         "lyrics" => api.lyrics(arg).map(Data::Lyrics),
-        "collection" => api.collection(uid).map(Data::Collection),
+        "collection" => {
+            let count = if crate::api::CLASSIC.load(std::sync::atomic::Ordering::Relaxed) { 500 } else { 8 };
+            api.collection(uid, count).map(Data::Collection)
+        }
         "history" => crate::api::history::load(api).map(Data::History),
+        "skeleton" if arg == "classic-main" || arg == "classic-books" => {
+            use crate::api::landing_classic::{parse, BOOKS, MAIN};
+            if let Err(e) = api.load_genres() {
+                crate::config::log(format!("genres: {e}"));
+            }
+            api.classic_landing(if arg == "classic-main" { MAIN } else { BOOKS }).map(|v| Data::Skeleton(parse(&v)))
+        }
         "skeleton" => {
             let v = api.get_raw(&format!("/landing/skeleton/{arg}?showWizard=false"))?;
             let tabs = v

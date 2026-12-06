@@ -3,7 +3,8 @@
 //! грузится отдельно по своему `source.uri`, как у официального приложения.
 
 use super::target;
-use super::types::{album_kind_word, hex_color, merged, parse_album, parse_artist, parse_playlist, parse_track, str_of, Track};
+use super::types::{album_kind_word, hex_color, merged, parse_album, parse_artist, parse_playlist, parse_track, str_of, Res, Track};
+use super::Api;
 use crate::fmt::MONTHS;
 use serde_json::Value;
 
@@ -40,6 +41,8 @@ pub struct Skeleton {
     pub head: Vec<BlockDef>,
     pub tabs: Vec<Tab>,
     pub selected: usize,
+    /// Блоки, данные которых пришли вместе со скелетом, по id.
+    pub inline: std::collections::HashMap<String, LBlock>,
 }
 
 /// Карточка любого блока. Поля, которые блоку не нужны, пустые.
@@ -76,6 +79,7 @@ pub struct LBlock {
     pub tracks: Vec<Track>,
     /// Место и движение для треков чарта.
     pub chart: Vec<(u32, i32)>,
+    pub playlist: Option<super::types::Playlist>,
     pub cover: Option<String>,
     /// Куда ведёт заголовок блока.
     pub target: Option<String>,
@@ -332,13 +336,18 @@ fn tracks_of(v: &Value) -> Vec<Track> {
     v.as_array().map(|a| a.iter().filter_map(|t| parse_track(t.get("track").unwrap_or(t))).collect()).unwrap_or_default()
 }
 
-fn trend(p: &str) -> i32 {
+pub(super) fn trend(p: &str) -> i32 {
     match p {
         "up" => 2,
         "down" => 3,
         "new" => 4,
         _ => 1,
     }
+}
+
+/// Весь список блока для «Смотреть всё»: в самом блоке только первые восемь карточек.
+pub fn block_entities(api: &Api, kind: &str, id: &str) -> Res<LBlock> {
+    api.get_raw(&format!("/landing/block/{id}/entities?page=0&pageSize=100")).map(|v| parse_block(kind, &v))
 }
 
 pub fn parse_block(kind: &str, v: &Value) -> LBlock {
@@ -427,6 +436,7 @@ pub fn parse_block(kind: &str, v: &Value) -> LBlock {
             }
         }
         "CHART_TRACKS" => {
+            b.playlist = v.get("chart").and_then(parse_playlist);
             for t in v.pointer("/chart/tracks").and_then(|t| t.as_array()).into_iter().flatten() {
                 let Some(tr) = parse_track(t.get("track").unwrap_or(t)) else { continue };
                 let pos = t.pointer("/chart/position").and_then(|p| p.as_u64()).unwrap_or(0) as u32;
@@ -523,6 +533,13 @@ pub fn parse_block(kind: &str, v: &Value) -> LBlock {
 
 /// Ссылка из блока: внутренняя страница приложения или веб-страница.
 pub fn web_target(link: &str) -> String {
+    // Промо классического лендинга дают полный адрес сайта.
+    let site = link.strip_prefix("https://").or_else(|| link.strip_prefix("http://")).and_then(|r| r.strip_prefix("www.").or(Some(r)));
+    if let Some((zone, path)) = site.and_then(|r| r.strip_prefix("music.yandex.")).and_then(|r| r.find('/').map(|i| r.split_at(i))) {
+        if matches!(zone, "ru" | "com" | "by" | "kz" | "uz") {
+            return web_target(path);
+        }
+    }
     let q = |name: &str| {
         link.split(['?', '&'])
             .find_map(|p| p.strip_prefix(&format!("{name}=")))
@@ -531,6 +548,14 @@ pub fn web_target(link: &str) -> String {
     if link.starts_with("/album") {
         if let Some(id) = q("albumId").or_else(|| link.strip_prefix("/album/").map(|r| r.split(['/', '?']).next().unwrap_or("").to_string())) {
             return target::album(&id);
+        }
+    }
+    if let Some(rest) = link.strip_prefix("/users/") {
+        let mut parts = rest.split(['/', '?', '#']);
+        if let (Some(owner), Some("playlists"), Some(kind)) = (parts.next(), parts.next(), parts.next()) {
+            if !owner.is_empty() && !kind.is_empty() {
+                return target::playlist(owner, kind);
+            }
         }
     }
     if link.starts_with("/artist") {
@@ -551,6 +576,9 @@ pub fn web_target(link: &str) -> String {
     }
     if link.starts_with("/webview") {
         return format!("url:{}", webview_url(link));
+    }
+    if let Some(id) = link.strip_prefix("/post/").map(|r| r.split(['/', '?', '#']).next().unwrap_or("")).filter(|id| !id.is_empty()) {
+        return format!("post:{id}");
     }
     // Подборка (`/tag/autumn`) и лендинг по скелету (`/landing/music_genres`): маршруты
     // `/tag/[tagId]` и `/landing/[skeleton]` оригинала.
@@ -621,6 +649,12 @@ mod tests {
         assert_eq!(web_target("/tag/autumn"), "tag:autumn");
         assert_eq!(web_target("/landing/music_genres"), "landing:music_genres");
         assert_eq!(web_target("/landing/"), "url:https://music.yandex.ru/landing/");
+        assert_eq!(web_target("https://music.yandex.ru/album/123/track/45?utm=1"), "album:123");
+        assert_eq!(web_target("https://music.yandex.ru/users/music-blog/playlists/2121"), "playlist:music-blog:2121");
+        assert_eq!(web_target("/users/music-blog/playlists/2121/"), "playlist:music-blog:2121");
+        assert_eq!(web_target("https://music.yandex.ru/post/6565cda6986eac052319d531"), "post:6565cda6986eac052319d531");
+        assert_eq!(web_target("https://music.yandex.ru"), "url:https://music.yandex.ru");
+        assert_eq!(web_target("https://music.yandex.ru.evil.com/album/1"), "url:https://music.yandex.ru.evil.com/album/1");
     }
 
     #[test]
@@ -666,6 +700,14 @@ mod tests {
         );
         assert_eq!((block.cards[0].pos, block.cards[0].trend), (1, trend("up")));
         assert_eq!(full.cards.iter().map(|c| (c.pos, c.trend, c.likes)).collect::<Vec<_>>(), [(1, trend("same"), None), (2, trend("down"), Some(7))]);
+    }
+
+    #[test]
+    fn nonmusic_entities() {
+        // «Смотреть всё» у подборок подкастов: `entities` с теми же `non_music_album_item`, что и в блоке (#237).
+        let items: Vec<_> = (1..=20).map(|i| serde_json::json!({"type": "non_music_album_item", "data": {"album": {"id": i, "title": "П"}, "likesCount": i}})).collect();
+        let b = parse_block("NON_MUSIC_EDITORIAL_COMPILATION", &serde_json::json!({"items": items, "title": "Топ-20 новых подкастов"}));
+        assert_eq!((b.cards.len(), b.cards[19].likes), (20, Some(20)));
     }
 
     #[test]

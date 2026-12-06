@@ -162,6 +162,9 @@ impl Ctx {
         if app.get_page() == Page::List && self.list_target().as_deref() == Some(target) {
             app.set_list_liked(liked);
         }
+        if app.get_page() == Page::Chart && self.chart_target().as_deref() == Some(target) {
+            app.set_chart_liked(liked);
+        }
         self.update_playlist_cards();
     }
 

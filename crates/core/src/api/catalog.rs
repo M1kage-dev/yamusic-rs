@@ -2,13 +2,33 @@
 
 use reqwest::Method;
 use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::atomic::Ordering;
+use std::sync::OnceLock;
 
-use super::client::{now, sign, Api};
+use super::client::{now, sign, Api, CLASSIC};
 use super::types::{
     album_card, album_tracks, artist_card, cards, parse_album, parse_artist, parse_credits, parse_lrc, parse_playlist, parse_track,
     plain_text, playlist_card, release_card, results, s, str_of, Album, Artist, ArtistFull, Card, ChartTrack, Lyrics, Res, Search,
     SearchLanding, Track, TrackInfo,
 };
+
+/// Названия жанров по id, для классического интерфейса.
+static GENRES: OnceLock<HashMap<String, String>> = OnceLock::new();
+
+/// «Альтернатива, Русский рэп»; незнакомые жанры пропускаются.
+pub fn genre_names(ids: &[String]) -> String {
+    let Some(all) = GENRES.get() else { return String::new() };
+    ids.iter().filter_map(|id| all.get(id).map(String::as_str)).collect::<Vec<_>>().join(", ")
+}
+
+fn collect_genres(list: &Value, out: &mut HashMap<String, String>) {
+    for g in list.as_array().into_iter().flatten() {
+        let title = [str_of(g, "fullTitle"), str_of(g, "title")].into_iter().find(|s| !s.is_empty()).unwrap_or_default();
+        out.insert(str_of(g, "id"), title);
+        collect_genres(g.get("subGenres").unwrap_or(&Value::Null), out);
+    }
+}
 
 fn collect_artist_tracks(mut fetch: impl FnMut(usize) -> Res<Value>) -> Res<Vec<Track>> {
     let mut tracks = Vec::new();
@@ -97,7 +117,7 @@ impl Api {
             cover: a.cover.clone(),
             color: a.color,
             listeners: info.pointer("/stats/lastMonthListeners").and_then(|x| x.as_u64()),
-            popular: tracks.get("tracks").and_then(|t| t.as_array()).map(|a| a.iter().filter_map(parse_track).take(5).collect()).unwrap_or_default(),
+            popular: tracks.get("tracks").and_then(|t| t.as_array()).map(|a| a.iter().filter_map(parse_track).take(if CLASSIC.load(Ordering::Relaxed) { 10 } else { 5 }).collect()).unwrap_or_default(),
             familiar_tracks: fam.pointer("/collection/trackCount").and_then(|x| x.as_u64()).unwrap_or(0)
                 + fam.pointer("/wave/trackCount").and_then(|x| x.as_u64()).unwrap_or(0),
             familiar_albums: fam.pointer("/collection/albumCount").and_then(|x| x.as_u64()).unwrap_or(0),
@@ -186,6 +206,14 @@ impl Api {
         Ok((title, cards))
     }
 
+    /// Пост (`/post/ID`, FeedPromoPage оригинала): заголовок, описание и его плейлисты, альбомы или исполнители.
+    pub fn promotion(&self, id: &str) -> Res<(String, String, Vec<Card>)> {
+        let v = self.get_raw(&format!("/feed/promotions/{id}"))?;
+        let items = v.get(str_of(&v, "promotionType")).and_then(Value::as_array).cloned().unwrap_or_default();
+        let cards = items.iter().filter_map(promotion_card).collect();
+        Ok((str_of(&v, "title"), str_of(&v, "description"), cards))
+    }
+
     /// Все альбомы исполнителя: discography-albums, direct-albums или also-albums.
     pub fn artist_albums(&self, id: &str, path: &str) -> Res<Vec<Card>> {
         let v = self.get_raw(&format!("/artists/{id}/{path}?page=0&page-size=200&sort-by=year"))?;
@@ -247,6 +275,47 @@ impl Api {
             albums: results(&v, "albums", parse_album),
             playlists: results(&v, "playlists", parse_playlist),
         })
+    }
+
+    /// Подсказки поиска: лучший результат и варианты запроса.
+    pub fn search_suggest(&self, part: &str) -> Res<(Option<Card>, Vec<String>)> {
+        let v = self.get("/search/suggest", &[("part", part)])?;
+        let best = v.get("best").and_then(|b| {
+            let item = b.get("result")?;
+            Some(match b.get("type")?.as_str()? {
+                "artist" => Card { subtitle: "исполнитель".into(), ..artist_card(&parse_artist(item)?) },
+                "album" | "podcast" => Card { subtitle: "альбом".into(), ..album_card(&parse_album(item)?) },
+                "playlist" => Card { subtitle: "плейлист".into(), ..playlist_card(&parse_playlist(item)?) },
+                "track" => {
+                    let t = parse_track(item)?;
+                    Card {
+                        title: t.title,
+                        subtitle: "трек".into(),
+                        covers: t.cover.into_iter().collect(),
+                        target: super::target::album(&t.album_id?),
+                        ..Default::default()
+                    }
+                }
+                _ => return None,
+            })
+        });
+        let texts = v.get("suggestions").and_then(|s| s.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect());
+        Ok((best, texts.unwrap_or_default()))
+    }
+
+    /// Страница классического интерфейса: десктопному клиенту блоки приходят урезанными.
+    pub fn classic_landing(&self, path: &str) -> Res<Value> {
+        self.get(path, &[])
+    }
+
+    /// Названия жанров; загружаются один раз за запуск.
+    pub fn load_genres(&self) -> Res<()> {
+        if GENRES.get().is_none() {
+            let mut out = HashMap::new();
+            collect_genres(&self.get("/genres", &[])?, &mut out);
+            let _ = GENRES.set(out);
+        }
+        Ok(())
     }
 
     /// «Знакомое вам» у исполнителя: сначала треки из коллекции, потом слышанные в Моей волне.
@@ -337,6 +406,17 @@ impl Api {
     }
 }
 
+
+/// Карточка из списка поста: `{"playlist": …}`, `{"album": …}` или `{"artist": …}`.
+fn promotion_card(item: &Value) -> Option<Card> {
+    if let Some(p) = item.get("playlist") {
+        return Some(playlist_card(&parse_playlist(p)?));
+    }
+    if let Some(a) = item.get("album") {
+        return Some(album_card(&parse_album(a)?));
+    }
+    Some(artist_card(&parse_artist(item.get("artist")?)?))
+}
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -24,6 +24,7 @@ fn card_from_album(a: &Album) -> Card {
         explicit: false,
         target: target::album(&a.id),
         kind: a.kind.clone(),
+        lines: [String::new(), yamusic_core::api::album_card(a).year.to_lowercase()],
     }
 }
 
@@ -38,6 +39,7 @@ fn card_from_playlist(p: &Playlist) -> Card {
         explicit: false,
         target: target::playlist(&p.uid, &p.kind),
         kind: String::new(),
+        lines: crate::gui::classic::playlist_lines(p),
     }
 }
 

@@ -50,6 +50,8 @@ pub struct Config {
     pub hide_nav_nonmusic: bool,
     /// smooth — все анимации, lite — без анимаций и с урезанными кэшами.
     pub mode: String,
+    /// modern — как десктопное приложение, classic — как старое приложение из Microsoft Store.
+    pub skin: String,
     /// Куда скачивать треки. Пусто — Музыка\Яндекс Музыка.
     pub download_dir: String,
     /// Скачивать FLAC, если он есть у трека.
@@ -78,6 +80,8 @@ pub struct Config {
     pub window_maximized: bool,
     /// Место мини-плеера при выходе.
     pub mini_pos: Option<[i32; 2]>,
+    /// Размер мини-режима в классическом интерфейсе.
+    pub mini_size: Option<[u32; 2]>,
     /// Горячие клавиши, которые поменял пользователь: действие → клавиши по ячейкам, "" — пусто.
     pub hotkeys: std::collections::BTreeMap<String, Vec<String>>,
 }
@@ -115,6 +119,7 @@ impl Default for Config {
             hide_nav_concerts: false,
             hide_nav_nonmusic: false,
             mode: "smooth".into(),
+            skin: "modern".into(),
             download_dir: String::new(),
             download_flac: false,
             log_volume: false,
@@ -130,6 +135,7 @@ impl Default for Config {
             window_size: None,
             window_maximized: false,
             mini_pos: None,
+            mini_size: None,
             hotkeys: Default::default(),
         }
     }

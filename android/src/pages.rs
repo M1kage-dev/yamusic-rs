@@ -1473,8 +1473,16 @@ fn fetch(api: &Api, uid: &str, key: &Key) -> Result<PageData, String> {
             PageData::new("История", blocks)
         }
         Key::Block(kind, uri, title) => {
-            let v = api.get_raw(uri)?;
-            let b = landing::parse_block(kind, &v);
+            // В блоке лендинга первые восемь карточек, весь список — в его `entities`.
+            let full = uri
+                .strip_prefix("/landing/block/")
+                .and_then(|rest| rest.rsplit('/').next())
+                .and_then(|id| landing::block_entities(api, kind, id).ok())
+                .filter(|b| !b.cards.is_empty());
+            let b = match full {
+                Some(b) => b,
+                None => landing::parse_block(kind, &api.get_raw(uri)?),
+            };
             let block = if !b.tracks.is_empty() {
                 Block { pos: b.chart.iter().map(|(p, _)| p.to_string()).collect(), ..Block::tracks("", b.tracks) }
             } else if kind.contains("CONCERT") {
@@ -1524,7 +1532,7 @@ fn likes_text(n: u64) -> String {
 }
 
 fn collection(api: &Api, uid: &str) -> Result<PageData, String> {
-    let c = api.collection(uid)?;
+    let c = api.collection(uid, 8)?;
     let sk = api.get_raw("/landing/skeleton/collection?showWizard=false").unwrap_or_default();
     let heart = sk
         .pointer("/blocks/0/data/tabs/0/blocks")

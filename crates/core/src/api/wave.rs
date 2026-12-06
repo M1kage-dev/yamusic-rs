@@ -3,9 +3,9 @@
 use reqwest::Method;
 use serde_json::{json, Value};
 
-use super::client::{iso_now, now, short, Api};
+use super::client::{iso_now, lang, now, short, Api};
 use super::types::{
-    hex_color, parse_batch, pic, s, str_of, Batch, Res, WaveSession, WaveSettingGroup, WaveSettingOption, WheelItem, WAVE,
+    hex_color, parse_batch, pic, radio_list, s, str_of, Batch, RadioStation, Res, WaveSession, WaveSettingGroup, WaveSettingOption, WheelItem, WAVE,
 };
 
 /// «Меньше ИИ»: оригинал шлёт его заголовком в запросах сессий ротора.
@@ -217,6 +217,17 @@ impl Api {
         let name = str_of(&v, "name");
         (v.pointer("/seeds/0").and_then(|s| s.as_str()) == Some(station) && !name.is_empty())
             .then(|| (str_of(&v, "description"), name))
+    }
+
+    /// Станции, которые «Радио» предлагает пользователю.
+    pub fn radio_dashboard(&self) -> Res<Vec<RadioStation>> {
+        let v = self.get("/rotor/stations/dashboard", &[("language", lang().as_str())])?;
+        Ok(v.get("stations").map(radio_list).unwrap_or_default())
+    }
+
+    /// Все станции радио: жанры с поджанрами, занятия, настроения, эпохи.
+    pub fn radio_stations(&self) -> Res<Vec<RadioStation>> {
+        self.get("/rotor/stations/list", &[("language", lang().as_str())]).map(|v| radio_list(&v))
     }
 
     /// Доступные группы настроек «Моей волны» с сервера.

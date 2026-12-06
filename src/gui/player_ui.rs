@@ -148,6 +148,7 @@ impl Ctx {
         app.set_wave_context(context);
         self.sync_wave_menu(&s.source);
         self.sync_wheel(&s.source);
+        self.sync_radio(&s.source);
 
         app.set_can_prev(s.track.is_some());
         let playing_now = started && s.playing;
@@ -190,13 +191,17 @@ impl Ctx {
             let longest = t.artists.split_whitespace().max_by_key(|w| w.chars().count()).unwrap_or("");
             app.set_artists_longest(longest.into());
             app.set_track_version(t.version.clone().into());
+            app.set_track_album(t.album_title.clone().into());
             app.set_track_explicit(t.explicit);
             app.set_has_lyrics(t.lyrics);
             if let Some(c) = t.color {
                 app.set_tint(player_tint(c));
                 app.set_accent(rgb(c));
             }
-            if app.get_fullscreen() {
+            if app.get_classic() {
+                app.set_cover_big(Image::default());
+            }
+            if app.get_fullscreen() || (app.get_mini() && app.get_classic()) {
                 self.load_cover_big();
             }
             self.update_artist_current();
@@ -247,6 +252,11 @@ impl Ctx {
         self.st.borrow_mut().net = Some(net.clone());
         self.st.borrow_mut().uid = uid.to_string();
         net.get("collection");
+        let ui = self.ui();
+        let app = ui.global::<App>();
+        if app.get_classic() && app.get_page() == Page::Wave && self.st.borrow().nav.history.is_empty() {
+            self.navigate(Page::Trends, None, false);
+        }
 
         let weak = self.ui.clone();
         let api = net.api.clone();
@@ -328,6 +338,7 @@ impl Ctx {
         let app = ui.global::<App>();
         app.set_list_source(list);
         app.set_ar_source(artist);
+        self.update_chart_current();
     }
 
     /// Пользователь что-то включил: показать плеер и снять с паузы.
@@ -472,6 +483,8 @@ impl Ctx {
             "results" => self.st.borrow().search.results.get(i).cloned(),
             "history" => self.history_track(i),
             "track-card" => self.track_card_similar(i),
+            "queue" => self.player.state().upcoming.get(i).cloned(),
+            "now" => self.player.state().track,
             "likes-preview" => {
                 let data = self.collection()?;
                 let Data::Collection(c) = &*data else { return None };
@@ -600,7 +613,7 @@ pub(super) fn bind(app: &App, player: &Player) {
         // На диск — когда громкость перестанет меняться, а не на каждый такой шаг.
         VOLUME_SAVE.with(|t| t.start(TimerMode::SingleShot, Duration::from_millis(500), || with_ctx(|c| c.st.borrow().cfg.save())));
     });
-    app.on_format_time(|s| mmss(s).into());
+    app.on_format_time(|s| if yamusic_core::api::CLASSIC.load(std::sync::atomic::Ordering::Relaxed) { super::classic::m_ss(s as u64) } else { mmss(s) }.into());
     app.on_jump_queue(|i| with_ctx(|c| c.player.send(Cmd::Jump(i.max(0) as usize))));
     app.on_open_current_album(|| {
         with_ctx(|c| {
@@ -609,7 +622,9 @@ pub(super) fn bind(app: &App, player: &Player) {
             if let Some(a) = t.album_id.clone() {
                 c.ui().global::<App>().set_fullscreen(false);
                 c.navigate(Page::List, Some(target::album(&a)), true);
-                c.open_track_card(t);
+                if !c.ui().global::<App>().get_classic() {
+                    c.open_track_card(t);
+                }
             }
         })
     });
@@ -676,6 +691,12 @@ pub(super) fn bind(app: &App, player: &Player) {
     app.on_row_open_track(|block, i| {
         with_ctx(|c| {
             if let Some(t) = c.row_track(&block, i.max(0) as usize) {
+                if c.ui().global::<App>().get_classic() {
+                    if let Some(a) = &t.album_id {
+                        c.navigate(Page::List, Some(target::album(a)), true);
+                    }
+                    return;
+                }
                 c.open_track_card(t);
             }
         })

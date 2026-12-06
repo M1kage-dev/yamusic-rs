@@ -749,6 +749,7 @@ impl StyledTextItem {
                 };
                 let (anchor, focus) = selection_by_unit(&styled, anchor, offset, unit);
                 set(anchor, focus);
+                DRAG.with(|d| *d.borrow_mut() = Some(self_rc.downgrade()));
                 Some(InputEventResult::GrabMouse)
             }
             MouseEvent::Moved { position, .. } => {
@@ -781,6 +782,7 @@ impl StyledTextItem {
                 Some(InputEventResult::GrabMouse)
             }
             MouseEvent::Released { position, button: PointerEventButton::Left, .. } => {
+                DRAG.with(|d| d.borrow_mut().take());
                 *cursor = selectable_text_cursor(find_link(position).is_some() || self.is_clickable());
                 // A press released with nothing selected is a click, left to the link handling
                 // in `input_event`. (A Shift-click extends the selection without moving.)
@@ -793,12 +795,38 @@ impl StyledTextItem {
                 Some(InputEventResult::EventAccepted)
             }
             MouseEvent::Exit => {
-                self.mouse_selection.take();
+                // A wheel over a `Flickable` takes the grab from a drag; it goes on, see `drag_without_grab`.
+                if dragged_text().as_ref() != Some(self_rc) {
+                    self.mouse_selection.take();
+                }
                 Some(InputEventResult::EventIgnored)
             }
             _ => None,
         }
     }
+}
+
+crate::thread_local! {
+    /// The text a left drag selects in, until the button is released.
+    static DRAG: core::cell::RefCell<Option<crate::item_tree::ItemWeak>> = const { core::cell::RefCell::new(None) };
+}
+
+/// The text a left drag selects in.
+pub(crate) fn dragged_text() -> Option<ItemRc> {
+    DRAG.with(|d| d.borrow().as_ref().and_then(|w| w.upgrade()))
+}
+
+/// Gives a move or the release, in window coordinates, to the text a left drag selects in once
+/// a wheel took the grab from it: as in a browser, the selection follows the scrolled page.
+pub(crate) fn drag_without_grab(window_adapter: &Rc<dyn WindowAdapter>, text: &ItemRc, event: &MouseEvent) -> bool {
+    if !matches!(event, MouseEvent::Moved { .. } | MouseEvent::Released { button: PointerEventButton::Left, .. }) {
+        return false;
+    }
+    let mut event = event.clone();
+    event.translate(-window_rect(text).origin.to_vector());
+    let mut cursor = selectable_text_cursor(false);
+    text.borrow().as_ref().input_event(&event, window_adapter, text, &mut cursor);
+    true
 }
 
 crate::thread_local! {

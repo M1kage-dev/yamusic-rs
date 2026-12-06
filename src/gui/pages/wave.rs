@@ -417,6 +417,9 @@ impl Ctx {
 
     /// Пятно и фон волны: в паузе — исходная картинка и чёрный фон, во время игры — цвета трека.
     pub(in crate::gui) fn sync_vibe(self: &Rc<Self>, playing: bool, color: Option<[u8; 3]>) {
+        if self.ui().global::<App>().get_classic() {
+            return;
+        }
         let key = (playing, if playing { color } else { None });
         if self.st.borrow().wave.vibe_key == Some(key) && self.st.borrow().wave.blob_src.is_some() {
             return;
@@ -466,7 +469,7 @@ impl Ctx {
         let ui = self.ui();
         let app = ui.global::<App>();
         let w = ui.window();
-        let on = app.get_wave_motion() && !self.lite.get() && !self.st.borrow().wave.vibe.failed;
+        let on = app.get_wave_motion() && !app.get_classic() && !self.lite.get() && !self.st.borrow().wave.vibe.failed;
         let mounted = on && app.get_page() == Page::Wave && !app.get_logged_out();
         // За полноэкранным плеером, в мини-плеере, в трее и в свёрнутом окне пятна не видно.
         // Под Wayland Slint может считать окно свёрнутым и после разворачивания из панели

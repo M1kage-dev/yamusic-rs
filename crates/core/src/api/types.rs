@@ -168,6 +168,9 @@ pub struct Artist {
     pub name: String,
     pub cover: Option<String>,
     pub color: Option<[u8; 3]>,
+    pub tracks: u64,
+    /// Жанры как в ответе: `rusrap`; названия даёт [`super::catalog::genre_names`].
+    pub genres: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -202,7 +205,7 @@ pub struct AlbumAbout {
     pub labels: Vec<(Option<NonZeroU64>, String)>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Playlist {
     pub uid: String,
     pub kind: String,
@@ -218,6 +221,8 @@ pub struct Playlist {
     pub login: String,
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub track_count: u64,
+    /// Собран Яндексом для пользователя («Премьера», «Мой 2026»): у владельца служебное имя.
+    pub generated: bool,
 }
 
 impl Playlist {
@@ -392,7 +397,7 @@ pub struct Account {
 }
 
 /// Карточка из блока лендинга: альбом, плейлист, исполнитель, подборка.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Card {
     pub title: String,
     pub subtitle: String,
@@ -405,6 +410,24 @@ pub struct Card {
     pub target: String,
     /// Тип альбома (`podcast`, `audiobook`, …), у остальных карточек пусто.
     pub kind: String,
+    /// Подписи классического интерфейса, когда они другие.
+    pub lines: [String; 2],
+}
+
+/// Станция радио: `id` — «тип:тег», `parent` — жанр, чей это поджанр.
+#[derive(Clone, Debug)]
+pub struct RadioStation {
+    pub id: String,
+    pub name: String,
+    pub icon: Option<String>,
+    pub color: Option<[u8; 3]>,
+    pub parent: Option<String>,
+}
+
+impl RadioStation {
+    pub fn kind(&self) -> &str {
+        self.id.split_once(':').map_or("", |(kind, _)| kind)
+    }
 }
 
 /// Строка чарта: трек, место и движение.
@@ -652,7 +675,24 @@ pub(crate) fn parse_artist(v: &Value) -> Option<Artist> {
             .and_then(|u| u.as_str())
             .map(String::from),
         color: hex_color(v.pointer("/derivedColors/average")),
+        tracks: v.pointer("/counts/tracks").and_then(|n| n.as_u64()).unwrap_or(0),
+        genres: v.get("genres").and_then(Value::as_array).into_iter().flatten().filter_map(|g| g.as_str().map(String::from)).collect(),
     })
+}
+
+pub(super) fn radio_list(v: &Value) -> Vec<RadioStation> {
+    let id = |v: &Value| Some(format!("{}:{}", v.get("type")?.as_str()?, v.get("tag")?.as_str()?));
+    let station = |it: &Value| {
+        let st = it.get("station")?;
+        Some(RadioStation {
+            id: id(st.get("id")?)?,
+            name: str_of(st, "name"),
+            icon: st.pointer("/icon/imageUrl").and_then(|u| u.as_str()).map(String::from),
+            color: hex_color(st.pointer("/icon/backgroundColor")),
+            parent: st.get("parentId").and_then(id),
+        })
+    };
+    v.as_array().into_iter().flatten().filter_map(station).collect()
 }
 
 pub(super) fn parse_album(v: &Value) -> Option<Album> {
@@ -736,6 +776,8 @@ pub(super) fn parse_playlist(v: &Value) -> Option<Playlist> {
         likes: v.get("likesCount").and_then(|c| c.as_u64()).unwrap_or(0),
         login: owner.map(|o| str_of(o, "login")).unwrap_or_default(),
         track_count: v.get("trackCount").and_then(|c| c.as_u64()).unwrap_or(0),
+        generated: v.get("generatedPlaylistType").is_some_and(|t| !t.is_null())
+            || owner.is_some_and(|o| str_of(o, "login").starts_with("yamusic-")),
     })
 }
 
@@ -776,7 +818,12 @@ pub fn album_card(a: &Album) -> Card {
         explicit: false,
         target: target::album(&a.id),
         kind: a.kind.clone(),
+        lines: Default::default(),
     }
+}
+
+fn track_count(n: u64) -> String {
+    if n > 0 { crate::fmt::tracks_word(n) } else { String::new() }
 }
 
 pub fn playlist_card(p: &Playlist) -> Card {
@@ -790,6 +837,7 @@ pub fn playlist_card(p: &Playlist) -> Card {
         explicit: false,
         target: target::playlist(&p.uid, &p.kind),
         kind: String::new(),
+        lines: [p.description.clone(), track_count(p.track_count)],
     }
 }
 
@@ -804,6 +852,7 @@ pub fn artist_card(a: &Artist) -> Card {
         explicit: false,
         target: target::artist(&a.id),
         kind: String::new(),
+        lines: [track_count(a.tracks), super::catalog::genre_names(&a.genres)],
     }
 }
 
@@ -826,6 +875,7 @@ pub(super) fn release_card(v: &Value) -> Option<Card> {
         explicit: false,
         target: target::album(&a.id),
         kind: a.kind.clone(),
+        lines: Default::default(),
     })
 }
 
@@ -910,6 +960,7 @@ pub fn parse_card(it: &Value) -> Option<Card> {
                 explicit: explicit(&v),
                 target: target::album(&a.id),
                 kind: a.kind.clone(),
+                lines: Default::default(),
             }
         }
         "liked_playlist_item" | "playlist_item" => {
@@ -925,6 +976,7 @@ pub fn parse_card(it: &Value) -> Option<Card> {
                 explicit: false,
                 target: target::playlist(&p.uid, &p.kind),
                 kind: String::new(),
+                lines: Default::default(),
             }
         }
         "artist_item" => {
@@ -939,6 +991,7 @@ pub fn parse_card(it: &Value) -> Option<Card> {
                 explicit: false,
                 target: target::artist(&a.id),
                 kind: String::new(),
+                lines: Default::default(),
             }
         }
         "track_item" => {
@@ -956,6 +1009,7 @@ pub fn parse_card(it: &Value) -> Option<Card> {
                     None => format!("track:{}", t.id),
                 },
                 kind: String::new(),
+                lines: Default::default(),
             }
         }
         "mix_card_item" => Card {
@@ -972,6 +1026,7 @@ pub fn parse_card(it: &Value) -> Option<Card> {
             explicit: false,
             target: d.pointer("/action/weblink").and_then(|w| w.as_str()).map(super::landing::web_target).unwrap_or_default(),
             kind: String::new(),
+            lines: Default::default(),
         },
         _ => return None,
     })

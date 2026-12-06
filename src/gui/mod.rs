@@ -3,6 +3,7 @@
 slint::include_modules!();
 
 mod album_about;
+mod classic;
 mod covers;
 mod fullscreen;
 mod keys;
@@ -93,7 +94,8 @@ impl Ctx {
             title: t.title.clone().into(),
             version: t.version.clone().into(),
             artists: t.artists.clone().into(),
-            duration: mm_ss(t.duration_ms).into(),
+            album: t.album_title.clone().into(),
+            duration: if self.ui().global::<App>().get_classic() { classic::m_ss(t.duration_ms / 1000) } else { mm_ss(t.duration_ms) }.into(),
             cover: Image::default(),
             explicit: t.explicit,
             best: t.best,
@@ -120,6 +122,8 @@ impl Ctx {
                     year: c.year.clone().into(),
                     likes: c.likes.map(group_digits).unwrap_or_default().into(),
                     explicit: c.explicit,
+                    line2: if c.lines[0].is_empty() { c.subtitle.clone() } else { c.lines[0].clone() }.into(),
+                    line3: if c.lines[1].is_empty() { c.year.to_lowercase() } else { c.lines[1].clone() }.into(),
                     ..Default::default()
                 };
                 let uri = |i: usize| c.covers.get(i).map(|s| s.as_str());
@@ -167,7 +171,7 @@ pub fn run(start_hidden: bool) -> Result<(), slint::PlatformError> {
     }
 
     let ui = AppWindow::new()?;
-    ui.global::<Theme>().set_dark(true);
+    ui.global::<Theme>().set_dark(dark || cfg.skin != "classic");
     let lite = cfg.mode == "lite";
     apply_mode(&ui, lite);
     match &assets {
@@ -204,6 +208,8 @@ pub fn run(start_hidden: bool) -> Result<(), slint::PlatformError> {
     app.set_hide_nav_trends(cfg.hide_nav_trends);
     app.set_hide_nav_concerts(cfg.hide_nav_concerts);
     app.set_hide_nav_nonmusic(cfg.hide_nav_nonmusic);
+    app.set_classic(cfg.skin == "classic");
+    yamusic_core::api::CLASSIC.store(cfg.skin == "classic", Ordering::Relaxed);
 
     let platform = PlatformHandles::spawn(&player, cfg.discord_enabled, cfg.discord_app_id.clone());
     app.set_discord_on(cfg.discord_enabled);
@@ -224,6 +230,7 @@ pub fn run(start_hidden: bool) -> Result<(), slint::PlatformError> {
     app.set_hidden_blocks(pages::landing::hidden_titles(&cfg).into());
     let places = Rc::new(Places::default());
     places.mini.set(cfg.mini_pos.map(|[x, y]| slint::PhysicalPosition::new(x, y)));
+    places.classic_mini.set(cfg.mini_size.map(|[w, h]| slint::PhysicalSize::new(w, h)));
     if let Some([w, h]) = cfg.window_size {
         let size = slint::PhysicalSize::new(w, h);
         places.restored.set(Some(size));
@@ -260,6 +267,9 @@ pub fn run(start_hidden: bool) -> Result<(), slint::PlatformError> {
     modals::bind(&app);
     pages::bind(&app);
     playlist_cards::register(&app);
+    classic::register(&app);
+    classic::dialogs::register(&ui);
+    classic::radio::register(&app);
     scroll_memory::register(&app);
     track_about::register(&app);
     pages::landing::load_concert_assets(&app);

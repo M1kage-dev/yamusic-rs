@@ -18,7 +18,7 @@ use crate::sprites::Sprite;
 
 use super::{keys, wheel, with_ctx, App, AppWindow, CTX, Icons};
 #[cfg(windows)]
-use super::{modals::SUPPORT_CHAT, Page, Theme};
+use super::{modals::SUPPORT_CHAT, Theme};
 
 /// Масштаб как у оригинала: начиная с 1920 CSS-пикселей ширины корневой шрифт
 /// `0.75rem + 0.3vw`, и всё, что задано в rem, растёт вместе с ним.
@@ -29,7 +29,7 @@ fn apply_ui_scale(ui: &AppWindow) {
 /// `force` — после переноса на монитор с другим масштабом: размер и масштаб окна пересылаются
 /// Slint заново, даже если масштаб совпал, и окно перерисовывается целиком. Иначе после
 /// переноса могла остаться недорисованная часть окна (#16).
-fn rescale(ui: &AppWindow, force: bool) {
+pub(super) fn rescale(ui: &AppWindow, force: bool) {
     let w = ui.window();
     #[cfg(windows)]
     let phys = w.with_winit_window(|ww| {
@@ -43,7 +43,7 @@ fn rescale(ui: &AppWindow, force: bool) {
     }
     let base = std::env::var("SLINT_SCALE_FACTOR").ok().and_then(|s| s.parse::<f32>().ok()).unwrap_or_else(|| sys::scale(ui.window()));
     let css_w = phys.width as f32 / base;
-    let k = if css_w >= 1920.0 { (12.0 + 0.003 * css_w) / 16.0 } else { 1.0 };
+    let k = if css_w >= 1920.0 && !ui.global::<App>().get_classic() { (12.0 + 0.003 * css_w) / 16.0 } else { 1.0 };
     let target = base * k;
     ui.global::<App>().set_ui_scale(k);
     ui.global::<App>().set_dpr(target);
@@ -104,6 +104,16 @@ fn release_after_system_drag(ui: &AppWindow) {
     });
 }
 
+#[cfg(windows)]
+fn frame(ui: &AppWindow) -> sys::Frame {
+    let app = ui.global::<App>();
+    match (app.get_mini(), app.get_classic()) {
+        (false, _) => sys::Frame::Normal,
+        (true, true) => sys::Frame::SizableMini,
+        (true, false) => sys::Frame::FixedMini,
+    }
+}
+
 /// После переключения режима ограничения Slint и события Windows применяются не сразу.
 /// Повторно согласуем стиль, геометрию и захват мыши после применения этих изменений.
 fn after_window_mode_change(ui: &AppWindow) {
@@ -112,7 +122,7 @@ fn after_window_mode_change(ui: &AppWindow) {
         let weak = ui.as_weak();
         Timer::single_shot(Duration::from_millis(ms), move || {
             let Some(ui) = weak.upgrade() else { return };
-            sys::set_mini_mode(ui.window(), ui.global::<App>().get_mini());
+            sys::set_frame(ui.window(), frame(&ui));
             rescale(&ui, true);
             ui.global::<App>().set_maximized(sys::is_maximized(ui.window()));
             release_after_system_drag(&ui);
@@ -158,6 +168,8 @@ pub(super) fn quit() {
 pub(super) struct Places {
     pub normal: Cell<Option<(Option<slint::PhysicalPosition>, slint::PhysicalSize, bool)>>,
     pub mini: Cell<Option<slint::PhysicalPosition>>,
+    /// Размер мини-режима классики.
+    pub classic_mini: Cell<Option<slint::PhysicalSize>>,
     pub restored: Cell<Option<slint::PhysicalSize>>,
 }
 
@@ -175,6 +187,9 @@ pub(super) fn save_places(ui: &AppWindow, places: &Places) {
     let mini = ui.global::<App>().get_mini();
     if mini {
         places.mini.set(window_pos(w).or(places.mini.get()));
+        if ui.global::<App>().get_classic() {
+            places.classic_mini.set(Some(w.size()));
+        }
     }
     let normal = if mini { places.normal.get() } else { Some((window_pos(w), w.size(), window_maximized(w))) };
     with_ctx(|c| {
@@ -190,6 +205,7 @@ pub(super) fn save_places(ui: &AppWindow, places: &Places) {
             cfg.window_maximized = max;
         }
         cfg.mini_pos = places.mini.get().map(|p| [p.x, p.y]);
+        cfg.mini_size = places.classic_mini.get().map(|s| [s.width, s.height]);
         cfg.save();
     });
 }
@@ -670,18 +686,27 @@ pub(super) fn bind_window(ui: &AppWindow, places: &Rc<Places>, player: &Player) 
             pl.normal.set(Some((window_pos(w), w.size(), was_max)));
             app.set_mini(true);
             app.set_maximized(false);
+            if app.get_classic() {
+                with_ctx(|c| c.load_cover_big());
+            }
             // KWin в ответ на set_maximized(false) присылает текущий размер и перебивает размер плашки.
             w.set_maximized(false);
             #[cfg(windows)]
-            sys::set_mini_mode(w, true);
+            sys::set_frame(w, frame(&ui));
             // Slint обновит ограничения размера только на следующем кадре, а Windows без этого не даст ужать окно.
             w.with_winit_window(|ww| {
                 if was_max {
                     ww.set_maximized(false);
                 }
-                ww.set_min_inner_size(Some(LogicalSize::new(320.0, 88.0)));
+                ww.set_min_inner_size(Some(if app.get_classic() { LogicalSize::new(150.0, 150.0) } else { LogicalSize::new(320.0, 88.0) }));
             });
-            w.set_size(slint::LogicalSize::new(400.0, 88.0));
+            let k = w.scale_factor();
+            let (mini_w, mini_h) = match pl.classic_mini.get() {
+                _ if !app.get_classic() => (400.0, 88.0),
+                Some(s) => ((s.width as f32 / k).clamp(150.0, 500.0), (s.height as f32 / k).clamp(150.0, 500.0)),
+                None => (300.0, 300.0),
+            };
+            w.set_size(slint::LogicalSize::new(mini_w, mini_h));
             // Композитор на Linux возвращает размер развёрнутого окна уже после нашего запроса.
             #[cfg(target_os = "linux")]
             {
@@ -689,18 +714,20 @@ pub(super) fn bind_window(ui: &AppWindow, places: &Rc<Places>, player: &Player) 
                 Timer::single_shot(Duration::from_millis(150), move || {
                     let Some(ui) = weak.upgrade() else { return };
                     let w = ui.window();
-                    if ui.global::<App>().get_mini() && w.size().height as f32 > 120.0 * w.scale_factor() {
-                        w.set_size(slint::LogicalSize::new(400.0, 88.0));
+                    if ui.global::<App>().get_mini() && w.size().height as f32 > (mini_h + 32.0) * w.scale_factor() {
+                        w.set_size(slint::LogicalSize::new(mini_w, mini_h));
                     }
                 });
             }
-            let k = w.scale_factor();
-            let (mw, mh, gap) = ((400.0 * k) as i32, (88.0 * k) as i32, (16.0 * k) as i32);
+            let (mw, mh, gap) = ((mini_w * k) as i32, (mini_h * k) as i32, (16.0 * k) as i32);
             let (l, t, r, b) = sys::work_area(w);
             let p = pl.mini.get().unwrap_or(slint::PhysicalPosition::new(r - mw - gap, b - mh - gap));
             w.set_position(slint::PhysicalPosition::new(p.x.min(r - mw).max(l), p.y.min(b - mh).max(t)));
         } else {
             pl.mini.set(window_pos(w).or(pl.mini.get()));
+            if app.get_classic() {
+                pl.classic_mini.set(Some(w.size()));
+            }
             app.set_mini(false);
             // Только если плашку всё же развернули: лишний set_maximized(false) на мониторе
             // со 125% возвращал обычное окно в 1,25 раза больше прежнего.
@@ -708,8 +735,11 @@ pub(super) fn bind_window(ui: &AppWindow, places: &Rc<Places>, player: &Player) 
                 w.set_maximized(false);
             }
             #[cfg(windows)]
-            sys::set_mini_mode(w, false);
-            w.with_winit_window(|ww| ww.set_min_inner_size(Some(LogicalSize::new(960.0, 640.0))));
+            sys::set_frame(w, frame(&ui));
+            w.with_winit_window(|ww| {
+                ww.set_max_inner_size(None::<LogicalSize<f64>>);
+                ww.set_min_inner_size(Some(LogicalSize::new(960.0, 640.0)));
+            });
             match pl.normal.take() {
                 Some((pos, size, max)) => {
                     w.set_size(if max { pl.restored.get().unwrap_or(size) } else { size });
@@ -917,7 +947,7 @@ pub(super) fn bind_window(ui: &AppWindow, places: &Rc<Places>, player: &Player) 
             }
             c.st.borrow_mut().dark = dark;
             let ui = c.ui();
-            ui.global::<Theme>().set_dark(ui.global::<App>().get_page() == Page::Wave || dark);
+            ui.global::<Theme>().set_dark(c.page_dark(ui.global::<App>().get_page()));
         })
     });
 

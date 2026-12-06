@@ -927,6 +927,13 @@ impl WindowInner {
     /// A click outside the focused selectable text takes the focus and the selection from it, as
     /// in a browser; on the release, so that a menu item can still copy the selection.
     pub(crate) fn process_mouse_input(&self, event: MouseEvent) -> Option<MouseDispatchResult> {
+        if self.drag_selection(&event) {
+            return Some(MouseDispatchResult { drag_action: None, accepted: true });
+        }
+        let wheel = match event {
+            MouseEvent::Wheel { position, .. } => Some(position),
+            _ => None,
+        };
         let replayed = crate::items::is_click_through();
         let shift = self.context().modifiers().get().shift();
         if let MouseEvent::Pressed { position, button: PointerEventButton::Left, .. } = &event
@@ -944,7 +951,19 @@ impl WindowInner {
         {
             self.take_focus_item(&FocusEvent::FocusOut(FocusReason::PointerClick));
         }
+        if let Some(position) = wheel {
+            self.drag_selection(&MouseEvent::Moved { position, touch_finger_id: 0, event_time: None, history: Default::default() });
+        }
         result
+    }
+
+    /// Sends `event` to the text a left drag selects in, if a wheel took the grab from it.
+    fn drag_selection(&self, event: &MouseEvent) -> bool {
+        let Some(text) = crate::items::dragged_text() else { return false };
+        let state = self.mouse_input_state.take();
+        let grabbed = state.has_grab(&text);
+        self.mouse_input_state.set(state);
+        !grabbed && crate::items::drag_without_grab(&self.window_adapter(), &text, event)
     }
 
     fn dispatch_mouse_input(&self, mut event: MouseEvent) -> Option<MouseDispatchResult> {

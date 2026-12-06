@@ -37,6 +37,9 @@ const STREAM_TIMEOUT: Duration = Duration::from_secs(30);
 /// Качество звука из настроек: 0 превосходное, 1 оптимальное, 2 экономичное.
 pub static QUALITY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
+/// Включён классический интерфейс: «Моя музыка» грузится целиком, у исполнителя десять популярных треков.
+pub static CLASSIC: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 static LANG: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
 
 /// Язык ответов сервера (названия блоков, описания).
@@ -44,7 +47,7 @@ pub fn set_lang(l: &str) {
     *LANG.write().unwrap() = l.to_string();
 }
 
-fn lang() -> String {
+pub(super) fn lang() -> String {
     let l = LANG.read().unwrap();
     if l.is_empty() { "ru".into() } else { l.clone() }
 }

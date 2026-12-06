@@ -1500,6 +1500,11 @@ pub struct MouseInputState {
 }
 
 impl MouseInputState {
+    /// Whether `item` has the mouse grab.
+    pub(crate) fn has_grab(&self, item: &ItemRc) -> bool {
+        self.grabbed && self.top_item().as_ref() == Some(item)
+    }
+
     /// Return the item in the top of the stack
     fn top_item(&self) -> Option<ItemRc> {
         self.item_stack.last().and_then(|x| x.0.upgrade())

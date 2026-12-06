@@ -72,6 +72,21 @@ diff -ruN a/i-slint-compiler/passes/apply_default_properties_from_style.rs b/i-s
                      elem.set_binding_if_not_set("default-color".into(), || Expression::Cast {
                          from: Expression::PropertyReference(NamedReference::new(
                              &palette.root_element,
+diff -ruN a/i-slint-core/input.rs b/i-slint-core/input.rs
+--- i-slint-core/input.rs
++++ i-slint-core/input.rs
+@@ -1500,6 +1500,11 @@
+ }
+ 
+ impl MouseInputState {
++    /// Whether `item` has the mouse grab.
++    pub(crate) fn has_grab(&self, item: &ItemRc) -> bool {
++        self.grabbed && self.top_item().as_ref() == Some(item)
++    }
++
+     /// Return the item in the top of the stack
+     fn top_item(&self) -> Option<ItemRc> {
+         self.item_stack.last().and_then(|x| x.0.upgrade())
 diff -ruN a/i-slint-core/items/image.rs b/i-slint-core/items/image.rs
 --- i-slint-core/items/image.rs
 +++ i-slint-core/items/image.rs
@@ -539,7 +554,12 @@ diff -ruN a/i-slint-core/items/text.rs b/i-slint-core/items/text.rs
                      crate::styled_text::clamp_byte_offset(
                          &styled,
                          self.anchor_position_byte_offset(),
-@@ -690,10 +753,21 @@
+@@ -686,14 +749,26 @@
+                 };
+                 let (anchor, focus) = selection_by_unit(&styled, anchor, offset, unit);
+                 set(anchor, focus);
++                DRAG.with(|d| *d.borrow_mut() = Some(self_rc.downgrade()));
+                 Some(InputEventResult::GrabMouse)
              }
              MouseEvent::Moved { position, .. } => {
                  let Some(unit) = self.mouse_selection.get().get() else {
@@ -563,19 +583,55 @@ diff -ruN a/i-slint-core/items/text.rs b/i-slint-core/items/text.rs
                  if let Some(offset) = offset_at(position) {
                      let styled = self.text();
                      let offset = crate::styled_text::clamp_byte_offset(&styled, offset as i32);
-@@ -707,7 +781,7 @@
+@@ -707,7 +782,8 @@
                  Some(InputEventResult::GrabMouse)
              }
              MouseEvent::Released { position, button: PointerEventButton::Left, .. } => {
 -                *cursor = selectable_text_cursor(find_link(position).is_some());
++                DRAG.with(|d| d.borrow_mut().take());
 +                *cursor = selectable_text_cursor(find_link(position).is_some() || self.is_clickable());
                  // A press released with nothing selected is a click, left to the link handling
                  // in `input_event`. (A Shift-click extends the selection without moving.)
                  let clicked = self.mouse_selection.take().get() == Some(SelectionUnit::Character)
-@@ -727,6 +801,262 @@
+@@ -719,7 +795,10 @@
+                 Some(InputEventResult::EventAccepted)
+             }
+             MouseEvent::Exit => {
+-                self.mouse_selection.take();
++                // A wheel over a `Flickable` takes the grab from a drag; it goes on, see `drag_without_grab`.
++                if dragged_text().as_ref() != Some(self_rc) {
++                    self.mouse_selection.take();
++                }
+                 Some(InputEventResult::EventIgnored)
+             }
+             _ => None,
+@@ -727,6 +806,285 @@
      }
  }
  
++crate::thread_local! {
++    /// The text a left drag selects in, until the button is released.
++    static DRAG: core::cell::RefCell<Option<crate::item_tree::ItemWeak>> = const { core::cell::RefCell::new(None) };
++}
++
++/// The text a left drag selects in.
++pub(crate) fn dragged_text() -> Option<ItemRc> {
++    DRAG.with(|d| d.borrow().as_ref().and_then(|w| w.upgrade()))
++}
++
++/// Gives a move or the release, in window coordinates, to the text a left drag selects in once
++/// a wheel took the grab from it: as in a browser, the selection follows the scrolled page.
++pub(crate) fn drag_without_grab(window_adapter: &Rc<dyn WindowAdapter>, text: &ItemRc, event: &MouseEvent) -> bool {
++    if !matches!(event, MouseEvent::Moved { .. } | MouseEvent::Released { button: PointerEventButton::Left, .. }) {
++        return false;
++    }
++    let mut event = event.clone();
++    event.translate(-window_rect(text).origin.to_vector());
++    let mut cursor = selectable_text_cursor(false);
++    text.borrow().as_ref().input_event(&event, window_adapter, text, &mut cursor);
++    true
++}
++
 +crate::thread_local! {
 +    /// Set while a click on selectable text is replayed to the items under it.
 +    static CLICK_THROUGH: Cell<bool> = const { Cell::new(false) };
@@ -850,7 +906,7 @@ diff -ruN a/i-slint-core/window.rs b/i-slint-core/window.rs
  /// Override what [`default_window_title`] returns, for this thread.
  ///
  /// A tool that hosts someone else's component, like the Slint viewer, says here what its windows
-@@ -919,7 +924,30 @@
+@@ -919,7 +924,49 @@
      /// `Drop` (if a `DropArea` had previously accepted the matching `DragMove`) or an
      /// `Exit` (if not). The reported `accepted` reflects the rewritten event, so a
      /// `Released` that completes a drop on a non-accepting target reports `accepted = false`.
@@ -858,6 +914,13 @@ diff -ruN a/i-slint-core/window.rs b/i-slint-core/window.rs
 +    /// A click outside the focused selectable text takes the focus and the selection from it, as
 +    /// in a browser; on the release, so that a menu item can still copy the selection.
 +    pub(crate) fn process_mouse_input(&self, event: MouseEvent) -> Option<MouseDispatchResult> {
++        if self.drag_selection(&event) {
++            return Some(MouseDispatchResult { drag_action: None, accepted: true });
++        }
++        let wheel = match event {
++            MouseEvent::Wheel { position, .. } => Some(position),
++            _ => None,
++        };
 +        let replayed = crate::items::is_click_through();
 +        let shift = self.context().modifiers().get().shift();
 +        if let MouseEvent::Pressed { position, button: PointerEventButton::Left, .. } = &event
@@ -875,14 +938,26 @@ diff -ruN a/i-slint-core/window.rs b/i-slint-core/window.rs
 +        {
 +            self.take_focus_item(&FocusEvent::FocusOut(FocusReason::PointerClick));
 +        }
++        if let Some(position) = wheel {
++            self.drag_selection(&MouseEvent::Moved { position, touch_finger_id: 0, event_time: None, history: Default::default() });
++        }
 +        result
++    }
++
++    /// Sends `event` to the text a left drag selects in, if a wheel took the grab from it.
++    fn drag_selection(&self, event: &MouseEvent) -> bool {
++        let Some(text) = crate::items::dragged_text() else { return false };
++        let state = self.mouse_input_state.take();
++        let grabbed = state.has_grab(&text);
++        self.mouse_input_state.set(state);
++        !grabbed && crate::items::drag_without_grab(&self.window_adapter(), &text, event)
 +    }
 +
 +    fn dispatch_mouse_input(&self, mut event: MouseEvent) -> Option<MouseDispatchResult> {
          crate::animations::update_animations(crate::animations::Instant::now(self.context()));
  
          let item_tree = self.try_component()?;
-@@ -941,7 +969,9 @@
+@@ -941,7 +988,9 @@
          }
  
          // handle multiple press release
@@ -893,7 +968,7 @@ diff -ruN a/i-slint-core/window.rs b/i-slint-core/window.rs
  
          let window_adapter = self.window_adapter();
          let mut mouse_input_state = self.mouse_input_state.take();
-@@ -1471,6 +1501,14 @@
+@@ -1471,6 +1520,14 @@
              item = focus_item.parent_item(ParentItemTraversalMode::StopAtPopups);
          }
  

@@ -5,12 +5,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
-use yamusic_core::api::{target, Card, Collection, Pin};
+use yamusic_core::api::{album_card, target, Card, Collection, Pin};
 use yamusic_core::data::net_store::{Data, Net};
 use yamusic_core::fmt::{listen_time, tracks_word};
 use yamusic_core::player::{After, Cmd, ListKind, Source};
 
-use crate::gui::{with_ctx, App, CardItem, Ctx, Icons, Page, PinItem, TopArtistItem, VibeRoomItem};
+use crate::gui::{classic, with_ctx, App, CardItem, Ctx, Icons, Page, PinItem, TopArtistItem, VibeRoomItem};
 use crate::platform::sys;
 use crate::gui::covers::CoverModel;
 
@@ -99,6 +99,24 @@ impl Ctx {
     }
 
     /// «Исполнители»: топ месяца из коллекции и понравившиеся — отдельным запросом.
+    pub(in crate::gui) fn create_playlist(self: &Rc<Self>, title: String) {
+        let Some(net) = self.st.borrow().net.clone() else { return };
+        std::thread::spawn(move || match net.api.create_playlist(&net.uid, &title) {
+            Ok(pl) => {
+                net.refresh("playlists");
+                net.refresh("collection");
+                let key = target::playlist(&pl.uid, &pl.kind);
+                let _ = slint::invoke_from_event_loop(move || {
+                    with_ctx(|c| {
+                        c.st.borrow_mut().list.rename_key = Some(key.clone());
+                        c.navigate(Page::List, Some(key), true);
+                    })
+                });
+            }
+            Err(e) => net.say(format!("{}: {e}", crate::i18n::tr("Не удалось создать плейлист"))),
+        });
+    }
+
     pub(in crate::gui) fn refresh_my_artists(self: &Rc<Self>) {
         self.show_my_top();
         let Some(net) = self.st.borrow().net.clone() else { return };
@@ -110,6 +128,8 @@ impl Ctx {
                         if c.ui().global::<App>().get_page() != Page::Artists {
                             return;
                         }
+                        let mut list = list;
+                        c.classic_artists(&mut list);
                         let cards: Vec<Card> = list
                             .iter()
                             .map(|a| Card {
@@ -122,6 +142,7 @@ impl Ctx {
                                 explicit: false,
                                 target: target::artist(&a.id),
                                 kind: String::new(),
+                                lines: classic::artist_lines(a),
                             })
                             .collect();
                         let model = c.card_model("my-artists", &cards, 178.0);
@@ -307,27 +328,42 @@ impl Ctx {
                 let item = CardItem {
                     title: p.title.clone().into(),
                     playlist_target: target::playlist(&p.uid, &p.kind).into(),
+                    line2: if p.description.is_empty() { classic::tracks_or_none(p.track_count) } else { p.description.clone() }.into(),
+                    line3: if p.description.is_empty() { String::new() } else { classic::tracks_or_none(p.track_count) }.into(),
                     ..Default::default()
                 };
                 (item, self.cover(p.covers.first().map(|s| s.as_str()), 186.0, |r: &mut CardItem, img| r.cover = img).into_iter().collect())
             })
             .collect();
+        let (mut pls, mut rows): (Vec<_>, Vec<_>) = (pls, rows);
+        if app.get_classic() {
+            let (likes, row) = self.classic_likes(c);
+            pls.insert(0, likes);
+            rows.insert(0, row);
+        }
         app.set_playlists(ModelRc::from(CoverModel::new(&self.images, rows)));
         self.st.borrow_mut().collection.playlists = pls;
     }
 
-    fn show_album_tab(self: &Rc<Self>) {
+    pub(in crate::gui) fn show_album_tab(self: &Rc<Self>) {
         let Some(data) = self.collection() else { return };
         let Data::Collection(c) = &*data else { return };
         let tab = self.st.borrow().collection.album_tab.min(c.album_tabs.len().saturating_sub(1));
-        let albums = c.album_tabs.get(tab).map(|t| t.1.clone()).unwrap_or_default();
+        let mut albums = c.album_tabs.get(tab).map(|t| t.1.clone()).unwrap_or_default();
+        self.sort_albums(&mut albums);
         let ui = self.ui();
         let app = ui.global::<App>();
         app.set_album_tab(tab as i32);
         let rows = albums
             .iter()
             .map(|a| {
-                let item = CardItem { title: a.title.clone().into(), subtitle: a.artists.clone().into(), ..Default::default() };
+                let item = CardItem {
+                    title: a.title.clone().into(),
+                    subtitle: a.artists.clone().into(),
+                    line2: a.artists.clone().into(),
+                    line3: album_card(a).year.to_lowercase().into(),
+                    ..Default::default()
+                };
                 (item, self.cover(a.cover.as_deref(), 186.0, |r: &mut CardItem, img| r.cover = img).into_iter().collect())
             })
             .collect();
@@ -383,7 +419,8 @@ pub(super) fn bind(app: &App) {
         with_ctx(|c| {
             let p = c.st.borrow().collection.playlists.get(i as usize).cloned();
             if let Some(p) = p {
-                c.navigate(Page::List, Some(target::playlist(&p.uid, &p.kind)), true);
+                let likes = p.kind == "3" && p.uid == c.st.borrow().uid;
+                c.navigate(Page::List, Some(if likes { "likes".into() } else { target::playlist(&p.uid, &p.kind) }), true);
             }
         })
     });
@@ -415,26 +452,7 @@ pub(super) fn bind(app: &App) {
             c.show_album_tab();
         })
     });
-    app.on_create_playlist(|| {
-        with_ctx(|c| {
-            let Some(net) = c.st.borrow().net.clone() else { return };
-            let title = crate::i18n::tr("Новый плейлист");
-            std::thread::spawn(move || match net.api.create_playlist(&net.uid, &title) {
-                Ok(pl) => {
-                    net.refresh("playlists");
-                    net.refresh("collection");
-                    let key = target::playlist(&pl.uid, &pl.kind);
-                    let _ = slint::invoke_from_event_loop(move || {
-                        with_ctx(|c| {
-                            c.st.borrow_mut().list.rename_key = Some(key.clone());
-                            c.navigate(Page::List, Some(key), true);
-                        })
-                    });
-                }
-                Err(e) => net.say(format!("{}: {e}", crate::i18n::tr("Не удалось создать плейлист"))),
-            });
-        })
-    });
+    app.on_create_playlist(|| with_ctx(|c| c.create_playlist(crate::i18n::tr("Новый плейлист"))));
     app.on_play_likes_preview(|i| {
         with_ctx(|c| {
             let Some(data) = c.collection() else { return };

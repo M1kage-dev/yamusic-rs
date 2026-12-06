@@ -13,7 +13,7 @@ use yamusic_core::player::{After, Cmd, ListKind, Source};
 
 use crate::platform::sys;
 
-use crate::gui::{album_about, with_ctx, App, Ctx, DiskRow, Page, TrackItem};
+use crate::gui::{album_about, classic, with_ctx, App, Ctx, DiskRow, Page, TrackItem};
 
 impl Ctx {
     pub(in crate::gui) fn refresh_list(self: &Rc<Self>) {
@@ -23,6 +23,10 @@ impl Ctx {
             let st = self.st.borrow();
             (st.net.clone(), st.list.key.clone())
         };
+        // Шапка классики выбирает вид страницы ещё до ответа.
+        if let Some(kind) = key.as_deref().and_then(|k| k.split(':').next()).filter(|_| app.get_classic() && app.get_list_title().is_empty()) {
+            app.set_list_kind(kind.into());
+        }
         let (Some(net), Some(key)) = (net, key) else {
             app.set_list_loading(true);
             return;
@@ -145,6 +149,13 @@ impl Ctx {
             Some("new-episodes") => app.set_list_kind("plain".into()),
             _ => {}
         }
+        app.set_list_owner(match (l.kind, &l.playlist) {
+            (ListKind::Likes, _) => app.get_login(),
+            (_, Some(p)) if p.generated => "Яндекс Музыка".into(),
+            (_, Some(p)) => p.owner.clone().into(),
+            _ => SharedString::new(),
+        });
+        app.set_list_total(classic::list_total(l).into());
         self.show_album_about(l);
         app.set_list_title(l.title.clone().into());
         if l.playlist.is_some() && self.st.borrow().list.rename_key.is_some() && self.st.borrow().list.rename_key == self.st.borrow().list.key {
@@ -294,7 +305,7 @@ impl Ctx {
     }
 
     /// «Слушать» в шапке списка.
-    fn play_header(self: &Rc<Self>) {
+    pub(in crate::gui) fn play_header(self: &Rc<Self>) {
         if self.ui().global::<App>().get_list_source() {
             self.player.send(Cmd::PlayPause);
         } else {
@@ -368,7 +379,7 @@ impl Ctx {
     }
 
     /// Свой открытый плейлист: (uid, kind, название).
-    fn own_playlist(&self) -> Option<(String, String, String)> {
+    pub(in crate::gui) fn own_playlist(&self) -> Option<(String, String, String)> {
         let data = self.list()?;
         let Data::List(l) = &*data else { return None };
         let p = l.playlist.as_ref()?;
@@ -383,7 +394,7 @@ impl Ctx {
     }
 
     /// `field` — `name` или `description`.
-    fn list_save(self: &Rc<Self>, field: &'static str, text: String) {
+    pub(in crate::gui) fn list_save(self: &Rc<Self>, field: &'static str, text: String) {
         let Some((uid, kind, _)) = self.own_playlist() else { return };
         let Some(net) = self.st.borrow().net.clone() else { return };
         let ui = self.ui();
@@ -483,8 +494,6 @@ impl Ctx {
     }
 
     fn list_remove_track(self: &Rc<Self>, row: usize) {
-        let Some((uid, kind, title)) = self.own_playlist() else { return };
-        let Some(net) = self.st.borrow().net.clone() else { return };
         let Some(at) = self.st.borrow().list.view.get(row).copied() else { return };
         let Some(t) = self.list().and_then(|d| match &*d {
             Data::List(l) => l.tracks.get(at).cloned(),
@@ -492,6 +501,12 @@ impl Ctx {
         }) else {
             return;
         };
+        self.remove_from_list(t);
+    }
+
+    pub(in crate::gui) fn remove_from_list(&self, t: Track) {
+        let Some((uid, kind, title)) = self.own_playlist() else { return };
+        let Some(net) = self.st.borrow().net.clone() else { return };
         std::thread::spawn(move || {
             match net.api.remove_from_playlist(&uid, &kind, &t) {
                 Ok(()) => net.say(format!("Трек «{}» удален из плейлиста «{title}»", t.title)),

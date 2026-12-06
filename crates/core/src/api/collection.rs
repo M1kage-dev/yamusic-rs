@@ -39,11 +39,12 @@ impl Api {
         Ok((count, tracks))
     }
 
-    pub fn collection(&self, uid: &str) -> Res<Collection> {
+    /// `count` — сколько плейлистов и альбомов на вкладке.
+    pub fn collection(&self, uid: &str, count: u32) -> Res<Collection> {
         let (likes_count, likes_preview) = self.collection_likes()?;
         let top = self.get_raw("/personal/top/artists/month?count=5").unwrap_or_default();
-        let pls = self.get_raw("/landing-blocks/collection/playlists-liked-and-playlists-created?count=8").unwrap_or_default();
-        let albums = self.get_raw("/landing-blocks/collection/albums-liked-and-albums-presaved?count=8").unwrap_or_default();
+        let pls = self.get_raw(&format!("/landing-blocks/collection/playlists-liked-and-playlists-created?count={count}")).unwrap_or_default();
+        let albums = self.get_raw(&format!("/landing-blocks/collection/albums-liked-and-albums-presaved?count={count}")).unwrap_or_default();
         let likes_cover = self.likes_cover(uid);
         let stash = self
             .get_raw("/landing/block/STASH/smart-open-playlist/MISSED_LIKES")

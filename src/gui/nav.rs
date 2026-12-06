@@ -57,7 +57,7 @@ impl Ctx {
         }
         app.set_can_back(!self.st.borrow().nav.history.is_empty());
         app.set_can_forward(!self.st.borrow().nav.forward.is_empty());
-        ui.global::<Theme>().set_dark(page == Page::Wave || self.st.borrow().dark);
+        ui.global::<Theme>().set_dark(self.page_dark(page));
         match page {
             Page::List => {
                 if let Some(k) = key {
@@ -146,6 +146,7 @@ impl Ctx {
                 }
                 self.refresh_grid();
             }
+            Page::Wave if app.get_classic() => self.enter_radio(key),
             _ => {}
         }
     }
@@ -172,6 +173,7 @@ impl Ctx {
         if self.ui().global::<App>().get_menu_open() {
             self.load_menu_playlists();
         }
+        self.refresh_dialogs();
     }
 
     pub(super) fn open_target(self: &Rc<Self>, target: &str, title: &str) {
@@ -184,7 +186,7 @@ impl Ctx {
             }
             "artist" => self.navigate(Page::Artist, Some(target.to_string()), true),
             // Подборка — сетка её плейлистов; заголовок, пока грузится, — с карточки.
-            "tag" => {
+            "tag" | "post" => {
                 self.st.borrow_mut().browse.grid_titles.insert(target.to_string(), title.to_string());
                 self.navigate(Page::Grid, Some(target.to_string()), true);
             }
@@ -215,6 +217,11 @@ impl Ctx {
         }
     }
 
+    /// Современная волна тёмная в любой теме.
+    pub(super) fn page_dark(&self, page: Page) -> bool {
+        (page == Page::Wave && !self.ui().global::<App>().get_classic()) || self.st.borrow().dark
+    }
+
     /// Где мы сейчас: страница и её ключ — для истории переходов.
     pub(super) fn here(&self) -> (Page, Option<String>) {
         let st = self.st.borrow();
@@ -225,6 +232,7 @@ impl Ctx {
             Page::List => (Page::List, st.list.key.clone()),
             Page::Grid => (Page::Grid, st.browse.grid_key.clone()),
             Page::Landing => (Page::Landing, st.browse.landing_key.clone()),
+            Page::Wave => (Page::Wave, st.classic.radio.genre.clone()),
             Page::Search if app.get_search_tracks_only() => (Page::Search, Some(SEARCH_TRACK_KIND.into())),
             p => (p, None),
         }
@@ -247,6 +255,9 @@ impl Ctx {
     /// Ушли со страницы: отдать её модели и обложки. Данные остаются в кэше сети,
     /// при возврате страница собирается заново.
     pub(super) fn release_page(&self, page: Page) {
+        if page == Page::Wave {
+            self.release_radio();
+        }
         let ui = self.ui();
         let app = ui.global::<App>();
         let mut st = self.st.borrow_mut();

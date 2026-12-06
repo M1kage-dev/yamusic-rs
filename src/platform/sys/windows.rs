@@ -71,15 +71,24 @@ pub fn is_maximized(w: &slint::Window) -> bool {
     unsafe { IsZoomed(h(handle(w))) != 0 }
 }
 
-/// Мини-плееру не нужны Snap, разворачивание и системные края изменения размера.
+/// Рамка окна: обычная, плашка мини-плеера или мини-режим классики, который растягивается.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Frame {
+    Normal,
+    FixedMini,
+    SizableMini,
+}
+
+/// Мини-плееру не нужны Snap и разворачивание, плашке — и системные края изменения размера.
 /// Меняем и флаги winit, и уже созданное окно, чтобы следующая смена свойств их не вернула.
-pub fn set_mini_mode(w: &slint::Window, mini: bool) {
+pub fn set_frame(w: &slint::Window, frame: Frame) {
     use slint::winit_030::{winit::{platform::windows::WindowExtWindows, window::WindowButtons}, WinitWindowAccessor};
     w.with_winit_window(|ww| {
+        let mini = frame != Frame::Normal;
         if mini {
             ww.set_maximized(false);
         }
-        ww.set_resizable(!mini);
+        ww.set_resizable(frame != Frame::FixedMini);
         ww.set_enabled_buttons(if mini { WindowButtons::CLOSE | WindowButtons::MINIMIZE } else { WindowButtons::all() });
         ww.set_skip_taskbar(mini);
     });
@@ -89,8 +98,11 @@ pub fn set_mini_mode(w: &slint::Window, mini: bool) {
     }
     unsafe {
         let style = GetWindowLongPtrW(h(hwnd), GWL_STYLE) as u32;
-        let snap = WS_THICKFRAME | WS_MAXIMIZEBOX;
-        let wanted = if mini { style & !snap } else { style | snap };
+        let wanted = match frame {
+            Frame::Normal => style | WS_THICKFRAME | WS_MAXIMIZEBOX,
+            Frame::FixedMini => style & !(WS_THICKFRAME | WS_MAXIMIZEBOX),
+            Frame::SizableMini => (style | WS_THICKFRAME) & !WS_MAXIMIZEBOX,
+        };
         if wanted != style {
             SetWindowLongPtrW(h(hwnd), GWL_STYLE, wanted as isize);
             SetWindowPos(h(hwnd), null_mut(), 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
