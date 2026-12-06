@@ -154,6 +154,8 @@ component FitTitle inherits Rectangle {
     in property <string> longest;
     in property <bool> link;
     in property <bool> compact;
+    // Только ловить клик по надписи поверх фото исполнителя, не рисуя её.
+    in property <bool> hit-only;
     // Середина и низ надписи в координатах окна.
     callback clicked(length, length);
 
@@ -212,6 +214,7 @@ component FitTitle inherits Rectangle {
     shown := Label {
         width: w;
         height: h;
+        visible: !root.hit-only;
         text: root.text;
         wrap: word-wrap;
         overflow: elide;
@@ -678,18 +681,21 @@ export component WavePage inherits Rectangle {
         key: meta-fade.key + (App.cutout.width > 0 ? "\n+" : "");
     }
 
+    // С фото: середина полосы 64 px, текст в две строки свисает за неё, как в оригинале.
+    property <length> artists-h: with-cutout ? 2 * 64px * 1.25 : 382px + dp - title-y;
+    property <length> artists-y: with-cutout ? meta-top + 16px + 32px - artists-h / 2 : title-y;
+
     // Исполнитель крупно: клик открывает его страницу, а у нескольких — меню с выбором.
     if App.has-track && !paused: FitTitle {
         x: text-x;
-        // С фото: середина полосы 64 px, текст в две строки свисает за неё, как в оригинале.
-        y: with-cutout ? meta-top + 16px + 32px - self.height / 2 : title-y;
+        y: artists-y;
         width: text-w;
-        height: with-cutout ? 2 * 64px * 1.25 : 382px + dp - title-y;
+        height: artists-h;
         compact: with-cutout;
         text: App.artists;
         opacity: meta-fade.k;
         longest: App.artists-longest;
-        link: App.artist-list.length > 0;
+        link: App.artist-list.length > 0 && !with-cutout;
         clicked(x, y) => { App.open-current-artists(x, y); }
     }
 
@@ -717,6 +723,20 @@ export component WavePage inherits Rectangle {
             mouse-cursor: MouseCursor.pointer;
             clicked => { App.open-current-artist(0); }
         }
+    }
+
+    // Фото лежит поверх надписи, а клик по самой надписи всё равно открывает выбор исполнителя.
+    if with-cutout && App.artist-list.length > 0: FitTitle {
+        x: text-x;
+        y: artists-y;
+        width: text-w;
+        height: artists-h;
+        compact: true;
+        hit-only: true;
+        text: App.artists;
+        longest: App.artists-longest;
+        link: true;
+        clicked(x, y) => { App.open-current-artists(x, y); }
     }
 
     // Обложка открывает альбом трека, а не плеер на весь экран.
