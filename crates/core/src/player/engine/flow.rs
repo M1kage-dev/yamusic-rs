@@ -228,7 +228,7 @@ impl Engine {
         } else {
             self.resume_at.as_ref().filter(|(id, _)| id == &current.id).map_or(0.0, |(_, seconds)| *seconds)
         };
-        self.wave.ynison_now(&self.q, &self.uid, position, self.paused)
+        self.wave.ynison_now(&self.q, &self.uid, position)
     }
 
     pub(super) fn apply_resume(&mut self, r: Resume) {

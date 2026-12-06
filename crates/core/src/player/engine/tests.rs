@@ -195,7 +195,6 @@ fn closing_while_restored_track_loads_keeps_ynison_position() {
     engine.apply_resume(Resume { source: Source::Wave, tracks: vec![track], index: 0, position: 37.5 });
     assert!(!engine.loaded);
     let now = engine.ynison_now().unwrap();
-    assert!(now.paused);
     assert_eq!(now.progress_ms, 37_500);
 }
 

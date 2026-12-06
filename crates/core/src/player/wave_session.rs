@@ -437,7 +437,6 @@ impl WaveTracker {
         q: &QueueState,
         uid: &str,
         position: f32,
-        paused: bool,
     ) -> Option<crate::api::ynison::Now> {
         let current = q.current.as_ref()?;
         let (entity_type, entity_id) = match &q.source {
@@ -469,7 +468,6 @@ impl WaveTracker {
             index,
             progress_ms: (position * 1000.0) as u64,
             duration_ms: current.duration_ms,
-            paused,
             session: if q.list.is_none() { self.session.clone() } else { String::new() },
         })
     }

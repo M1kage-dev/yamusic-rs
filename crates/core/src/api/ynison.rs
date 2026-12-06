@@ -73,7 +73,6 @@ pub struct Now {
     pub index: usize,
     pub progress_ms: u64,
     pub duration_ms: u64,
-    pub paused: bool,
     /// Сессия волны; пустая у списков.
     pub session: String,
 }
@@ -131,7 +130,7 @@ pub fn publish(token: &str, device_id: &str, now: &Now) -> Res<()> {
                 "player_queue": queue,
                 "status": {
                     "duration_ms": now.duration_ms,
-                    "paused": now.paused,
+                    "paused": true,
                     "playback_speed": 1,
                     "progress_ms": now.progress_ms,
                     "version": version,
@@ -144,9 +143,12 @@ pub fn publish(token: &str, device_id: &str, now: &Now) -> Res<()> {
     });
     ws.send(Message::text(update.to_string())).map_err(|e| format!("ynison: {e}"))?;
     // Сервер отвечает новым общим состоянием; без ответа обновление могло не дойти.
-    read_json(&mut ws)?;
+    let reply = read_json(&mut ws)?;
     let _ = ws.close(None);
-    Ok(())
+    match reply.get("error") {
+        Some(e) => Err(format!("ynison отклонил состояние: {e}")),
+        None => Ok(()),
+    }
 }
 
 /// Соединение с Ynison и текущее состояние, которое сервер присылает первым.
@@ -282,7 +284,6 @@ mod tests {
             index: 0,
             progress_ms: 30_000,
             duration_ms: 180_000,
-            paused: true,
             session: String::new(),
         };
         super::publish(&token, &device, &now).unwrap();
