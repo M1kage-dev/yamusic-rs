@@ -381,9 +381,11 @@ component ListContent inherits TouchArea {
                     + trailer-label.preferred-width + 24px + upload-label.preferred-width + 8px;
                 property <bool> compact-like: compact && self.width < compact-width + likes-extra;
 
+                // Подписи меряются отдельно: видимость кнопок зависит от compact.
                 trailer-label := Text { visible: false; text: T.t("Трейлер"); font-size: Theme.font-size-label-s; font-weight: 500; }
                 like-label := Text { visible: false; text: App.list-likes; font-size: Theme.font-size-label-s; font-weight: 500; }
-                HorizontalLayout {
+                upload-label := Text { visible: false; text: T.t("Загрузить трек"); font-size: Theme.font-size-label-s; font-weight: 500; }
+                buttons := HorizontalLayout {
                     x: 0;
                     height: 40px;
                     spacing: actions.gap;
@@ -398,18 +400,19 @@ component ListContent inherits TouchArea {
                     }
                     if likes: HeaderButton { icon: Icons.download-small; clicked => { App.list-download(); } }
                 }
+                // Не левее ряда кнопок, даже если замер подписей ошибся (#233).
                 Rectangle {
                     visible: own;
-                    x: parent.width - self.width;
+                    x: max(parent.width - self.width, buttons.width + actions.gap);
                     y: 0;
                     width: actions.compact ? 40px : upload-label.preferred-width + 48px;
                     height: actions.compact ? 40px : 38px;
                     border-radius: self.height / 2;
                     background: up-ta.has-hover ? Theme.controls-color-secondary-default-hovered : Theme.controls-color-secondary-default-enabled;
                     animate background { duration: App.motion ? 150ms : 0ms; }
-                    upload-label := Text {
+                    Text {
                         visible: !actions.compact;
-                        text: T.t("Загрузить трек");
+                        text: upload-label.text;
                         font-size: Theme.font-size-label-s;
                         font-weight: 500;
                         color: Theme.controls-color-secondary-on-default-enabled;
