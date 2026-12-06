@@ -1093,7 +1093,7 @@ fn card_dp(kind: i32) -> f32 {
         WAVE => 56.0,
         CONCERTS | GRID => 200.0,
         PAIR | ROWS | TILES => 72.0,
-        VIBES => 180.0,
+        VIBES => 400.0,
         _ => 140.0,
     }
 }
@@ -1176,7 +1176,15 @@ fn landing_block(kind: &str, title: &str, more: bool, uri: &str, b: LBlock) -> B
     let mut out = match kind {
         "LIKES_AND_HISTORY" => Block::cards(PAIR, "", b.cards),
         "ALBUM_PROMO" | "SIMPLE_ALBUM_PROMO" => Block::cards(PROMO, title, b.cards),
-        "SETS_BY_WAVES" | "WAVES" => Block { tabs: b.tabs.into_iter().map(|(t, _, c)| (t, c)).collect(), ..Block::new(VIBES, title) },
+        "SETS_BY_WAVES" | "WAVES" => {
+            // Над названием волны её подпись: «Сет Моей волны под занятие».
+            let header_on_top = |mut c: LCard| {
+                c.subtitle = std::mem::take(&mut c.extra);
+                c
+            };
+            let tabs = b.tabs.into_iter().map(|(t, _, c)| (t, c.into_iter().map(header_on_top).collect())).collect();
+            Block { tabs, ..Block::new(VIBES, title) }
+        }
         "IN_STYLE" => Block { tabs: b.tabs.into_iter().map(|(t, _, c)| (t, c)).collect(), ..Block::new(CARDS, title) },
         "NEW_RELEASES" | "EDITORIAL_NEW_RELEASES" => Block::cards(
             RELEASES,
