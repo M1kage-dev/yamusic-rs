@@ -147,6 +147,12 @@ impl Ctx {
 
         self.sync_trailer(&s);
         self.sync_queue(&s);
+        let plays_sent = std::mem::replace(&mut self.st.borrow_mut().playback.plays_sent, s.plays_sent) != s.plays_sent;
+        if plays_sent && app.get_page() == Page::History {
+            if let Some(net) = self.st.borrow().net.clone() {
+                net.refresh("history");
+            }
+        }
         let tid = s.track.as_ref().map(|t| t.id.clone());
         if self.st.borrow().lyrics.track != tid {
             self.st.borrow_mut().lyrics.track = tid;

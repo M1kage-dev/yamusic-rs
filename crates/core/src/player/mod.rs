@@ -97,6 +97,8 @@ pub struct Shared {
     pub resumed: bool,
     /// Формат играющего файла: «MP3 320», «AAC».
     pub format: String,
+    /// Сколько прослушиваний принял сервер: по нему обновляется история.
+    pub plays_sent: u64,
 }
 
 /// Как положение ползунка громкости переводится в усиление.
@@ -181,6 +183,7 @@ enum Msg {
     Audio { gen: u64, res: Res<Audio> },
     Prefetch { request: u64, key: PrefetchKey, res: Res<Audio> },
     Resume(Res<Option<Resume>>),
+    PlaySent,
 }
 
 type Notify = Arc<dyn Fn() + Send + Sync>;

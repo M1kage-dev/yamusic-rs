@@ -174,6 +174,7 @@ impl Default for LyricsState {
 pub(super) struct PlaybackUiState {
     pub queue_ids: Vec<String>,
     pub trailer: Option<Trailer>,
+    pub plays_sent: u64,
 }
 
 pub(super) struct State {
