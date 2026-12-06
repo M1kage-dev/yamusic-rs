@@ -186,6 +186,9 @@ export component TrackMenu inherits Rectangle {
             width: parent.width - 16px;
             text: m.text;
             icon: m.icon;
+            has-icon: !App.menu-avatars;
+            has-avatar: App.menu-avatars;
+            avatar: App.menu-artist-covers[i];
             submenu: m.submenu;
             checked: m.checked;
             themed: App.menu-themed;

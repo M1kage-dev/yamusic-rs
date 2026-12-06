@@ -269,6 +269,8 @@ export global App {
     // Меню в теме приложения (кроме волны и плеера на весь экран) и под кнопкой, а не над ней.
     in property <bool> menu-themed;
     in property <bool> menu-below;
+    // Пункты меню — исполнители с аватарками из menu-artist-covers.
+    in property <bool> menu-avatars;
 
     // Настройки звука: качество и эквалайзер.
     in-out property <bool> eq-open;
@@ -473,6 +475,7 @@ export global App {
     callback jump-queue(int);
     callback open-current-album();
     callback open-current-artist(int);
+    callback open-current-artists(length, length);
     callback reset-wave();
     callback open-wave-settings();
     callback tune-wave(int, int);

@@ -154,7 +154,8 @@ component FitTitle inherits Rectangle {
     in property <string> longest;
     in property <bool> link;
     in property <bool> compact;
-    callback clicked;
+    // Середина и низ надписи в координатах окна.
+    callback clicked(length, length);
 
     property <length> w: root.width;
     property <length> h: root.height;
@@ -219,7 +220,7 @@ component FitTitle inherits Rectangle {
         x: (w - self.width) / 2;
         y: (h - self.height) / 2;
         mouse-cursor: MouseCursor.pointer;
-        clicked => { root.clicked(); }
+        clicked => { root.clicked(self.absolute-position.x + self.width / 2, self.absolute-position.y + self.height); }
     }
 }
 
@@ -675,7 +676,7 @@ export component WavePage inherits Rectangle {
         key: meta-fade.key + (App.cutout.width > 0 ? "\n+" : "");
     }
 
-    // Исполнитель крупно: клик открывает его страницу.
+    // Исполнитель крупно: клик открывает его страницу, а у нескольких — меню с выбором.
     if App.has-track && !paused: FitTitle {
         x: text-x;
         // С фото: середина полосы 64 px, текст в две строки свисает за неё, как в оригинале.
@@ -687,7 +688,7 @@ export component WavePage inherits Rectangle {
         opacity: meta-fade.k;
         longest: App.artists-longest;
         link: App.artist-list.length > 0;
-        clicked => { App.open-current-artist(0); }
+        clicked(x, y) => { App.open-current-artists(x, y); }
     }
 
     // Фото рисуется поверх надписи (в оригинале блок идёт после неё), под курсором растёт

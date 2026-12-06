@@ -111,6 +111,27 @@ impl Ctx {
         }
     }
 
+    /// Исполнители играющего трека под заголовком волны; одного открывает сразу.
+    fn open_current_artists(self: &Rc<Self>, x: f32, y: f32) {
+        let Some(t) = self.player.state().track else { return };
+        let artists = menu_artists(&t);
+        if artists.len() < 2 {
+            if let Some(a) = artists.first() {
+                self.navigate(Page::Artist, Some(target::artist(&a.id)), true);
+            }
+            return;
+        }
+        self.set_menu_artists(&artists);
+        let items = artists
+            .iter()
+            .enumerate()
+            .map(|(i, a)| MenuEntry { id: format!("go-artist:{i}").into(), text: a.name.as_str().into(), icon: Image::default(), submenu: false, checked: false })
+            .collect();
+        self.st.borrow_mut().menu.track = Some(t);
+        self.show_menu(items, x, y, true);
+        self.ui().global::<App>().set_menu_avatars(true);
+    }
+
     /// Меню «…» в шапке альбома или плейлиста.
     fn open_list_menu(self: &Rc<Self>, x: f32, y: f32) {
         let Some(data) = self.list() else { return };
@@ -227,6 +248,7 @@ impl Ctx {
         let app = ui.global::<App>();
         app.set_menu_themed(app.get_page() != Page::Wave && !app.get_fullscreen());
         app.set_menu_below(below);
+        app.set_menu_avatars(false);
         app.set_menu_items(ModelRc::from(Rc::new(VecModel::from(items))));
         app.set_menu_x(x);
         app.set_menu_y(y);
@@ -466,6 +488,7 @@ impl Ctx {
 /// Привязать колбэки контекстных меню.
 pub(super) fn bind(app: &App) {
     app.on_open_track_menu(|x, y| with_ctx(|c| c.open_track_menu(x, y)));
+    app.on_open_current_artists(|x, y| with_ctx(|c| c.open_current_artists(x, y)));
     app.on_open_list_menu(|x, y| with_ctx(|c| c.open_list_menu(x, y)));
     app.on_row_menu(|block, i, x, y| {
         with_ctx(|c| {
