@@ -10,7 +10,8 @@ use yamusic_core::data::net_store::{Data, Net};
 use yamusic_core::fmt::{listen_time, tracks_word};
 use yamusic_core::player::{After, Cmd, ListKind, Source};
 
-use crate::gui::{with_ctx, App, CardItem, Ctx, Icons, Page, PinItem, TopArtistItem};
+use crate::gui::{with_ctx, App, CardItem, Ctx, Icons, Page, PinItem, TopArtistItem, VibeRoomItem};
+use crate::platform::sys;
 use crate::gui::covers::CoverModel;
 
 impl Ctx {
@@ -192,6 +193,24 @@ impl Ctx {
         for (i, t) in stash_tracks.iter().enumerate() {
             self.load_cover(&stash, i, t.cover.as_deref(), 40.0, |r, img| r.cover = img);
         }
+        if app.get_vibe_invite_pic().size().width == 0 {
+            let size = self.size_for(174.0);
+            let w = self.ui.clone();
+            let uri = "avatars.mds.yandex.net/get-music-misc/28052/img.6a58b7c30bdb737c087aeab4/%%";
+            self.images.get(&yamusic_core::api::pic(uri, size), size, move |img| {
+                if let Some(ui) = w.upgrade() {
+                    ui.global::<App>().set_vibe_invite_pic(img.clone());
+                }
+            });
+        }
+        let rooms = Rc::new(VecModel::from(
+            c.vibe_rooms.iter().map(|r| VibeRoomItem { name: r.name.as_str().into(), ..Default::default() }).collect::<Vec<_>>(),
+        ));
+        app.set_vibe_rooms(ModelRc::from(rooms.clone()));
+        for (i, r) in c.vibe_rooms.iter().enumerate() {
+            self.load_cover(&rooms, i, r.avatars.first().cloned().flatten().as_deref(), 148.0, |r, img| r.first = img);
+            self.load_cover(&rooms, i, r.avatars.get(1).cloned().flatten().as_deref(), 148.0, |r, img| r.second = img);
+        }
         if let Some(uri) = c.stash.as_ref().and_then(|b| b.cover.as_deref()) {
             let size = self.size_for(58.0);
             let w = self.ui.clone();
@@ -212,10 +231,17 @@ impl Ctx {
             let id = &s.track.as_ref()?.id;
             Some((c.likes_preview.iter().position(|x| x.id == *id), c.stash.as_ref().and_then(|b| b.tracks.iter().position(|x| x.id == *id))))
         })();
+        let room = (|| {
+            let Source::Seed { station, .. } = &s.source else { return None };
+            let data = self.st.borrow().collection.shown.clone()?;
+            let Data::Collection(c) = &*data else { return None };
+            c.vibe_rooms.iter().position(|r| r.station() == *station)
+        })();
         let ui = self.ui();
         let app = ui.global::<App>();
         app.set_likes_current(cur.and_then(|(l, _)| l).map(|i| i as i32).unwrap_or(-1));
         app.set_stash_current(cur.and_then(|(_, s)| s).map(|i| i as i32).unwrap_or(-1));
+        app.set_vibe_room_current(room.map(|i| i as i32).unwrap_or(-1));
     }
 
     fn show_collection(self: &Rc<Self>, c: &Collection) {
@@ -454,6 +480,44 @@ pub(super) fn bind(app: &App) {
             if let Some(t) = col.stash.as_ref().and_then(|b| b.tracks.get(i as usize).cloned()) {
                 c.like(t);
             }
+        })
+    });
+    app.on_play_vibe_room(|i| {
+        with_ctx(|c| {
+            let Some(data) = c.collection() else { return };
+            let Data::Collection(col) = &*data else { return };
+            let Some(r) = col.vibe_rooms.get(i as usize) else { return };
+            if c.ui().global::<App>().get_vibe_room_current() == i {
+                c.player.send(Cmd::PlayPause);
+                return;
+            }
+            c.player.send(Cmd::Wave(Source::Seed { station: r.station(), header: "Моя волна на двоих".into(), title: r.name.clone() }));
+            c.start();
+        })
+    });
+    app.on_create_vibe_room(|| {
+        with_ctx(|c| {
+            let Some(net) = c.st.borrow().net.clone() else { return };
+            std::thread::spawn(move || match net.api.create_vibe_room() {
+                Ok(id) => {
+                    let _ = slint::invoke_from_event_loop(move || {
+                        sys::copy_text(&format!("https://music.yandex.ru/multivibe/{id}"));
+                        with_ctx(|c| c.toast("Ссылка на Мою волну на двоих скопирована"));
+                    });
+                }
+                Err(e) => net.say(format!("Не удалось создать ссылку: {e}")),
+            });
+        })
+    });
+    app.on_open_vibe_room_menu(|i, x, y| {
+        with_ctx(|c| {
+            let Some(data) = c.collection() else { return };
+            let Data::Collection(col) = &*data else { return };
+            let Some(r) = col.vibe_rooms.get(i as usize) else { return };
+            let item = c.menu_entry(&format!("vibe-room-exit:{}", r.id), "Покинуть Мою волну для двоих", c.ui().global::<Icons>().get_m_bucket(), false);
+            c.show_menu(vec![item], x, y, true);
+            // «Покинуть Мою волну для двоих» в 275 не влезает.
+            c.ui().global::<App>().set_menu_width(320.0);
         })
     });
     app.on_like_preview(|i| {

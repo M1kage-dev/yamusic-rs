@@ -1,7 +1,7 @@
 // Общее состояние интерфейса (глобал App) и переводы (T).
 // Rust пишет сюда данные и подписывается на колбэки.
 
-import { Page, PlaylistCardAction, PlaylistCardState, ShortcutItem, TrackItem, DiskRow, AboutLine, PinItem, CardItem, ChartRow, HistRow, HistTab, LTab, LBlock, LyricLine, MenuEntry, WaveSettingGroup, WheelEntry, TopArtistItem, InfoLine } from "models.slint";
+import { Page, PlaylistCardAction, PlaylistCardState, ShortcutItem, TrackItem, DiskRow, AboutLine, PinItem, CardItem, ChartRow, HistRow, HistTab, LTab, LBlock, LyricLine, MenuEntry, WaveSettingGroup, WheelEntry, TopArtistItem, InfoLine, VibeRoomItem } from "models.slint";
 
 // Перевод: русская строка → строка выбранного языка (словари оригинала, см. src/i18n.rs).
 // Чтение `lang` внутри t() привязывает текст к языку: при смене он пересчитывается.
@@ -208,6 +208,10 @@ export global App {
     in property <image> stash-cover;
     in property <[TrackItem]> stash-tracks;
     in property <int> stash-current: -1;
+    in property <[VibeRoomItem]> vibe-rooms;
+    in property <int> vibe-room-current: -1;
+    in-out property <bool> vibe-invite-open;
+    in property <image> vibe-invite-pic;
     in property <[TopArtistItem]> top-artists;
     in property <[string]> playlist-tabs;
     in property <int> playlist-tab;
@@ -278,6 +282,7 @@ export global App {
     // Меню в теме приложения (кроме волны и плеера на весь экран) и под кнопкой, а не над ней.
     in property <bool> menu-themed;
     in property <bool> menu-below;
+    in property <length> menu-width: 275px;
     // Пункты меню — исполнители с аватарками из menu-artist-covers.
     in property <bool> menu-avatars;
 
@@ -532,6 +537,9 @@ export global App {
     callback open-stash();
     callback play-stash(int);
     callback like-stash(int);
+    callback play-vibe-room(int);
+    callback create-vibe-room();
+    callback open-vibe-room-menu(int, length, length);
     callback go-back();
     callback play-wheel(int);
 

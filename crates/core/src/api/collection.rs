@@ -8,7 +8,7 @@ use super::target;
 use super::client::{now, short, Api};
 use super::types::{
     album_card, parse_album, parse_artist, parse_pin, parse_playlist, parse_top_artist, parse_track, playlist_card, playlist_entry_track,
-    playlist_remove_index, s, tabs, Artist, Card, Collection, Pin, Playlist, Res, Track,
+    playlist_remove_index, parse_vibe_room, s, tabs, Artist, Card, Collection, Pin, Playlist, Res, Track, VibeRoom,
 };
 
 /// Предел оригинала на размер своего трека: 400 МБ.
@@ -59,7 +59,30 @@ impl Api {
             playlist_tabs: tabs(&pls, "playlist", parse_playlist).into(),
             album_tabs: tabs(&albums, "album", parse_album).into(),
             stash,
+            vibe_rooms: self.vibe_rooms().unwrap_or_default().into(),
         })
+    }
+
+    /// Комнаты «Моей волны на двоих», где приглашение уже приняли.
+    pub fn vibe_rooms(&self) -> Res<Vec<VibeRoom>> {
+        let v = self.get_raw("/wave/rooms")?;
+        Ok(v.as_array().into_iter().flatten().filter_map(parse_vibe_room).collect())
+    }
+
+    /// Создать комнату и вернуть её id: ссылка-приглашение — `music.yandex.ru/multivibe/<id>`.
+    pub fn create_vibe_room(&self) -> Res<String> {
+        let v = self.send_raw(self.desktop_req(Method::POST, "/wave/rooms"))?;
+        s(v.get("id")).ok_or_else(|| "сервер не вернул комнату".into())
+    }
+
+    /// Покинуть комнату «Моей волны на двоих».
+    pub fn exit_vibe_room(&self, id: &str) -> Res<()> {
+        let (status, text) = self.send_text(self.desktop_req(Method::PUT, &format!("/wave/rooms/{id}/exit")))?;
+        if status.is_success() {
+            Ok(())
+        } else {
+            Err(format!("HTTP {status}: {}", short(&text)))
+        }
     }
 
     /// Вкладки «Смотреть всё» коллекции: playlists-liked-and-playlists-created или albums-liked-and-albums-presaved.

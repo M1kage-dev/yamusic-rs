@@ -19,6 +19,9 @@ pub fn pic(uri: &str, size: u32) -> String {
             .into_iter()
             .find(|&s| s >= size)
             .unwrap_or(1000)
+    } else if uri.contains("/get-yapic/") {
+        // Аватары Яндекс ID оригинал берёт только 200x200.
+        200
     } else if uri.contains("/get-music-feed-promotion/") {
         // У промо-картинок есть только 400x400 и 800x800 (`PromotionsCard`: size 400, srcset 2x).
         if size <= 400 { 400 } else { 800 }
@@ -243,6 +246,39 @@ pub struct Collection {
     pub album_tabs: Arc<[(String, Vec<Album>)]>,
     /// «Тайник»: забытые лайки, пустой сервер отдаёт как 204.
     pub stash: Option<Arc<super::landing::LBlock>>,
+    pub vibe_rooms: Arc<[VibeRoom]>,
+}
+
+/// Комната «Моей волны на двоих».
+#[derive(Clone, Debug, PartialEq)]
+pub struct VibeRoom {
+    pub id: String,
+    pub name: String,
+    /// Аватары участников по порядку `members`: первый у оригинала справа сверху.
+    pub avatars: Vec<Option<String>>,
+    pub seeds: Vec<String>,
+}
+
+impl VibeRoom {
+    /// Станция ротора: сиды комнаты через запятую.
+    pub fn station(&self) -> String {
+        self.seeds.join(",")
+    }
+}
+
+/// Комната из `wave/rooms`; без сидов волны (приглашение не принято) — None.
+pub fn parse_vibe_room(v: &Value) -> Option<VibeRoom> {
+    let seeds: Vec<String> = v.pointer("/wave/seeds")?.as_array()?.iter().filter_map(|x| x.as_str().map(String::from)).collect();
+    if seeds.is_empty() {
+        return None;
+    }
+    let members = v.get("members").and_then(|m| m.as_array()).into_iter().flatten();
+    Some(VibeRoom {
+        id: str_of(v, "id"),
+        name: s(v.pointer("/wave/name")).unwrap_or_else(|| str_of(v, "name")),
+        avatars: members.map(|m| s(m.pointer("/cover/uri"))).collect(),
+        seeds,
+    })
 }
 
 /// Вайб на колесе «Моей волны».
@@ -1146,5 +1182,20 @@ mod tests {
         // Без главного исполнителя фото нет.
         let none = parse_track(&json!({"id": 1, "title": "A", "cutoutCover": {"uri": "avatars.yandex.net/release/%%"}})).unwrap();
         assert_eq!(none.cutout_url(), None);
+    }
+
+    #[test]
+    fn vibe_room_plays_both_seeds() {
+        let draft = json!({"id": "r1", "members": [{"cover": {"uri": "a/%%"}}], "status": "DRAFT"});
+        assert_eq!(parse_vibe_room(&draft), None);
+        let room = parse_vibe_room(&json!({
+            "id": "r2",
+            "members": [{"cover": {"uri": "a/%%"}}, {"name": "B"}],
+            "wave": {"name": "A x B", "seeds": ["multivibe:x", "multivibe:y"]},
+        }))
+        .unwrap();
+        assert_eq!(room.name, "A x B");
+        assert_eq!(room.avatars, vec![Some("a/%%".to_string()), None]);
+        assert_eq!(room.station(), "multivibe:x,multivibe:y");
     }
 }

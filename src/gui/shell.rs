@@ -550,6 +550,7 @@ pub(super) fn set_icons(ui: &AppWindow, sprite: &Sprite) {
     icons.set_m_artist(get("artist_xxs"));
     icons.set_m_info(get("info_xxs"));
     icons.set_m_complain(get("complain_xxs"));
+    icons.set_m_bucket(get("bucket_xxs"));
     icons.set_link(get("link_rounded_xxs"));
     icons.set_check(get("check_xxs"));
     icons.set_history_m(get("history_m"));

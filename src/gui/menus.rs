@@ -246,6 +246,7 @@ impl Ctx {
     pub(super) fn show_menu(&self, items: Vec<MenuEntry>, x: f32, y: f32, below: bool) {
         let ui = self.ui();
         let app = ui.global::<App>();
+        app.set_menu_width(275.0);
         app.set_menu_themed(app.get_page() != Page::Wave && !app.get_fullscreen());
         app.set_menu_below(below);
         app.set_menu_avatars(false);
@@ -310,6 +311,15 @@ impl Ctx {
                 app.set_grid_label_popular(by_popularity);
                 self.refresh_grid();
             }
+            return;
+        }
+        if let Some(room) = id.strip_prefix("vibe-room-exit:") {
+            let Some(net) = self.st.borrow().net.clone() else { return };
+            let room = room.to_owned();
+            std::thread::spawn(move || match net.api.exit_vibe_room(&room) {
+                Ok(()) => net.refresh("collection"),
+                Err(e) => net.say(format!("Не удалось покинуть Мою волну для двоих: {e}")),
+            });
             return;
         }
         if let Some(target) = id.strip_prefix("unpin:") {

@@ -124,7 +124,8 @@ impl Api {
             }
             WaveSession::New | WaveSession::Tuned(_) => {}
         }
-        let mut seeds = vec![station.to_string()];
+        // У «Моей волны на двоих» два сида, они приходят через запятую.
+        let mut seeds: Vec<String> = station.split(',').map(String::from).collect();
         if station == WAVE {
             match session {
                 WaveSession::Tuned(settings) => seeds.extend(settings.into_iter().filter(|s| !s.is_empty())),

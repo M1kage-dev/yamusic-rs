@@ -14,7 +14,7 @@ import { GridPage } from "grid.slint";
 import { AccountMenu, SettingsPage, LoginScreen } from "account.slint";
 import { FullscreenPlayer } from "fullscreen.slint";
 import { TrackMenu, SoundSettings } from "popups.slint";
-import { ShortcutsModal, OverviewModal, AboutModal } from "modals.slint";
+import { ShortcutsModal, OverviewModal, AboutModal, VibeInviteModal } from "modals.slint";
 import { TrackAboutModal } from "track_about.slint";
 import { TrackCard } from "track_card.slint";
 import { T, App } from "state.slint";
@@ -287,6 +287,20 @@ export component AppWindow inherits Window {
         height: shortcuts.height;
         rise: 8px;
         shortcuts := ShortcutsModal { }
+    }
+
+    // «Моя волна на двоих»: по центру на подложке, как «О приложении».
+    if App.vibe-invite-open: Rectangle {
+        background: Theme.background-color-primary-enabled-overlay;
+        TouchArea { clicked => { App.vibe-invite-open = false; } }
+    }
+    if App.vibe-invite-open: Fade {
+        x: (parent.width - vibe-invite.width) / 2;
+        y: (parent.height - vibe-invite.height) / 2;
+        width: vibe-invite.width;
+        height: vibe-invite.height;
+        rise: 8px;
+        vibe-invite := VibeInviteModal { }
     }
 
     // «О приложении»: так же, по центру на подложке (overlayColor «full» у оригинала).
