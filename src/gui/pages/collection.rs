@@ -186,6 +186,18 @@ impl Ctx {
         for (i, t) in c.likes_preview.iter().enumerate() {
             self.load_cover(&preview, i, t.cover.as_deref(), 40.0, |r, img| r.cover = img);
         }
+        self.update_likes_current();
+    }
+
+    pub(in crate::gui) fn update_likes_current(&self) {
+        let s = self.player.state();
+        let cur = (|| {
+            let data = self.st.borrow().collection.shown.clone()?;
+            let Data::Collection(c) = &*data else { return None };
+            let id = &s.track.as_ref()?.id;
+            c.likes_preview.iter().position(|x| x.id == *id)
+        })();
+        self.ui().global::<App>().set_likes_current(cur.map(|i| i as i32).unwrap_or(-1));
     }
 
     fn show_collection(self: &Rc<Self>, c: &Collection) {

@@ -185,6 +185,7 @@ impl Ctx {
                 self.load_cover_big();
             }
             self.update_artist_current();
+            self.update_likes_current();
             app.set_cover(Image::default());
             if let Some(url) = t.cover_url(self.size_for(96.0)) {
                 let weak = self.ui.clone();
