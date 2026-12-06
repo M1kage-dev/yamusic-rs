@@ -844,6 +844,15 @@ pub(super) fn bind_window(ui: &AppWindow, places: &Rc<Places>, player: &Player) 
                     if keys::on_key(code, event.state == ElementState::Pressed, event.repeat) {
                         return EventResult::PreventDefault;
                     }
+                    if let Some(ch) = keys::ctrl_letter(code) {
+                        let text = slint::SharedString::from(ch.to_string());
+                        _w.dispatch_event(match event.state {
+                            ElementState::Pressed if event.repeat => slint::platform::WindowEvent::KeyPressRepeated { text },
+                            ElementState::Pressed => slint::platform::WindowEvent::KeyPressed { text },
+                            ElementState::Released => slint::platform::WindowEvent::KeyReleased { text },
+                        });
+                        return EventResult::PreventDefault;
+                    }
                 }
                 EventResult::Propagate
             }

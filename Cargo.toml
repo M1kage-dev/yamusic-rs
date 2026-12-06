@@ -64,7 +64,7 @@ features = [
 ]
 
 [target.'cfg(target_os = "linux")'.dependencies]
-arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control", "image-data"] }
 # MPRIS на zbus 5, как у slint: второй копии zbus в сборке нет. async-io и futures-lite
 # приходят вместе с zbus и нужны для таймера и ожидания двух задач без tokio.
 mpris-server = "0.10"
@@ -75,6 +75,11 @@ secret-service = { version = "5.2", default-features = false, features = ["rt-as
 
 [build-dependencies]
 slint-build = "1.19"
+
+# Slint 1.19.1 с выделяемым текстом: вес шрифта, многоточие и клик у StyledText (vendor/README.md).
+[patch.crates-io]
+i-slint-core = { path = "vendor/i-slint-core" }
+i-slint-compiler = { path = "vendor/i-slint-compiler" }
 
 [profile.release]
 opt-level = 3

@@ -143,6 +143,8 @@ pub(super) struct BrowseState {
 pub(super) struct MenuState {
     pub track: Option<Track>,
     pub playlists: Vec<Playlist>,
+    /// Картинка, у которой открыли меню «Скопировать изображение».
+    pub image: Option<slint::Image>,
 }
 
 pub(super) struct LyricsState {

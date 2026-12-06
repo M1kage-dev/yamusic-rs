@@ -30,6 +30,11 @@ glow = "0.16"
 [build-dependencies]
 slint-build = "~1.19"
 
+# Slint 1.19.1 с выделяемым текстом: вес шрифта, многоточие и клик у StyledText (vendor/README.md).
+[patch.crates-io]
+i-slint-core = { path = "../vendor/i-slint-core" }
+i-slint-compiler = { path = "../vendor/i-slint-compiler" }
+
 [profile.release]
 opt-level = "s"
 lto = true
