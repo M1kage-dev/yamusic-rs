@@ -2,6 +2,7 @@
 
 use reqwest::Method;
 use serde_json::{json, Value};
+use std::sync::Arc;
 
 use super::target;
 use super::client::{now, short, Api};
@@ -44,6 +45,12 @@ impl Api {
         let pls = self.get_raw("/landing-blocks/collection/playlists-liked-and-playlists-created?count=8").unwrap_or_default();
         let albums = self.get_raw("/landing-blocks/collection/albums-liked-and-albums-presaved?count=8").unwrap_or_default();
         let likes_cover = self.likes_cover(uid);
+        let stash = self
+            .get_raw("/landing/block/STASH/smart-open-playlist/MISSED_LIKES")
+            .ok()
+            .map(|v| super::landing::parse_block("SMART_OPEN_PLAYLIST", &v))
+            .filter(|b| !b.tracks.is_empty())
+            .map(Arc::new);
         Ok(Collection {
             likes_count,
             likes_cover,
@@ -51,6 +58,7 @@ impl Api {
             top_artists: top.get("artists").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(parse_top_artist).collect()).unwrap_or_default(),
             playlist_tabs: tabs(&pls, "playlist", parse_playlist).into(),
             album_tabs: tabs(&albums, "album", parse_album).into(),
+            stash,
         })
     }
 

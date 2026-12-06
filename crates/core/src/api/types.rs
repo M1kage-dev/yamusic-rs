@@ -241,6 +241,8 @@ pub struct Collection {
     pub top_artists: Arc<[TopArtist]>,
     pub playlist_tabs: Arc<[(String, Vec<Playlist>)]>,
     pub album_tabs: Arc<[(String, Vec<Album>)]>,
+    /// «Тайник»: забытые лайки, пустой сервер отдаёт как 204.
+    pub stash: Option<Arc<super::landing::LBlock>>,
 }
 
 /// Вайб на колесе «Моей волны».

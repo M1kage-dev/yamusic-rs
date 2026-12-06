@@ -186,6 +186,21 @@ impl Ctx {
         for (i, t) in c.likes_preview.iter().enumerate() {
             self.load_cover(&preview, i, t.cover.as_deref(), 40.0, |r, img| r.cover = img);
         }
+        let stash_tracks = c.stash.as_ref().map(|b| &b.tracks[..b.tracks.len().min(8)]).unwrap_or_default();
+        let stash = Rc::new(VecModel::from(stash_tracks.iter().map(|t| self.track_item(t)).collect::<Vec<_>>()));
+        app.set_stash_tracks(ModelRc::from(stash.clone()));
+        for (i, t) in stash_tracks.iter().enumerate() {
+            self.load_cover(&stash, i, t.cover.as_deref(), 40.0, |r, img| r.cover = img);
+        }
+        if let Some(uri) = c.stash.as_ref().and_then(|b| b.cover.as_deref()) {
+            let size = self.size_for(58.0);
+            let w = self.ui.clone();
+            self.images.get(&yamusic_core::api::pic(uri, size), size, move |img| {
+                if let Some(ui) = w.upgrade() {
+                    ui.global::<App>().set_stash_cover(img.clone());
+                }
+            });
+        }
         self.update_likes_current();
     }
 
@@ -195,9 +210,12 @@ impl Ctx {
             let data = self.st.borrow().collection.shown.clone()?;
             let Data::Collection(c) = &*data else { return None };
             let id = &s.track.as_ref()?.id;
-            c.likes_preview.iter().position(|x| x.id == *id)
+            Some((c.likes_preview.iter().position(|x| x.id == *id), c.stash.as_ref().and_then(|b| b.tracks.iter().position(|x| x.id == *id))))
         })();
-        self.ui().global::<App>().set_likes_current(cur.map(|i| i as i32).unwrap_or(-1));
+        let ui = self.ui();
+        let app = ui.global::<App>();
+        app.set_likes_current(cur.and_then(|(l, _)| l).map(|i| i as i32).unwrap_or(-1));
+        app.set_stash_current(cur.and_then(|(_, s)| s).map(|i| i as i32).unwrap_or(-1));
     }
 
     fn show_collection(self: &Rc<Self>, c: &Collection) {
@@ -409,6 +427,33 @@ pub(super) fn bind(app: &App) {
                 after: After::Wave(Source::Wave),
             });
             c.start();
+        })
+    });
+    app.on_open_stash(|| {
+        with_ctx(|c| {
+            let Some(data) = c.collection() else { return };
+            let Data::Collection(col) = &*data else { return };
+            if let Some(t) = col.stash.as_ref().and_then(|b| b.target.clone()) {
+                c.open_target(&t, &crate::i18n::tr("Тайник"));
+            }
+        })
+    });
+    app.on_play_stash(|i| {
+        with_ctx(|c| {
+            let Some(data) = c.collection() else { return };
+            let Data::Collection(col) = &*data else { return };
+            let Some(b) = col.stash.as_ref() else { return };
+            let id = b.target.as_deref().unwrap_or_default().trim_start_matches("playlist:").to_string();
+            c.play_tracks(b.tracks.clone(), i as usize, ListKind::Playlist, &id, &crate::i18n::tr("Тайник"));
+        })
+    });
+    app.on_like_stash(|i| {
+        with_ctx(|c| {
+            let Some(data) = c.collection() else { return };
+            let Data::Collection(col) = &*data else { return };
+            if let Some(t) = col.stash.as_ref().and_then(|b| b.tracks.get(i as usize).cloned()) {
+                c.like(t);
+            }
         })
     });
     app.on_like_preview(|i| {

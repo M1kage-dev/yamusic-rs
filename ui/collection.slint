@@ -278,6 +278,51 @@ component CollectionContent inherits TouchArea {
                 BlockHeader { x: 0; y: 0; text: T.t("Подкасты и книги"); clicked => { App.open-grid("liked-nonmusic", T.t("Подкасты и книги")); } }
             }
 
+            // «Тайник»: блок SMART_OPEN_PLAYLIST веба, как «Мой 2026» — обложка 58 и треки в две колонки.
+            if App.stash-tracks.length > 0: Rectangle {
+                height: 15px + 298px + 38px;
+                Rectangle {
+                    y: 15px;
+                    Cover {
+                        x: 0;
+                        y: 0;
+                        width: 58px;
+                        height: 58px;
+                        radius: Theme.radius-size-s;
+                        source: App.stash-cover;
+                    }
+                    BlockHeader {
+                        x: 70px;
+                        y: 6px;
+                        text: T.t("Тайник");
+                        clicked => { App.open-stash(); }
+                    }
+                    Text {
+                        x: 70px;
+                        y: 32px;
+                        text: T.t("Достает забытое из вашей коллекции");
+                        font-size: Theme.font-size-label-m;
+                        font-weight: 500;
+                        color: Theme.controls-color-primary-text-enabled;
+                    }
+                    for t[i] in App.stash-tracks: TrackRow {
+                        x: floor(i / 4) * (col-w + 24px);
+                        y: 82px + mod(i, 4) * 56px - 8px;
+                        width: col-w;
+                        visible: i < 8;
+                        property <length> pointer-x: root.mouse-x + root.absolute-position.x - self.absolute-position.x;
+                        property <length> pointer-y: root.mouse-y + root.absolute-position.y - self.absolute-position.y;
+                        hot: root.has-hover && pointer-x >= 0px && pointer-x < self.width && pointer-y >= 0px && pointer-y < self.height;
+                        item: t;
+                        current: i == App.stash-current;
+                        block: "stash";
+                        index: i;
+                        play => { App.play-stash(i); }
+                        like => { App.like-stash(i); }
+                    }
+                }
+            }
+
             // «Мои дизлайки»: треки открываются списком, исполнители сеткой.
             Rectangle {
                 height: 73px;
