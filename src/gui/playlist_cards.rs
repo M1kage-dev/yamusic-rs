@@ -79,7 +79,7 @@ impl Ctx {
         if let Some((id, kind)) = album_parts(target) {
             let album = target::album(id);
             match action {
-                PlaylistCardAction::Play => self.play_target(&album, title),
+                PlaylistCardAction::Play => self.play_target(&album, title, None),
                 PlaylistCardAction::Pin => self.toggle_pin(album),
                 PlaylistCardAction::Like => {
                     if self.playlist_card_state(target).can_like {
@@ -98,7 +98,7 @@ impl Ctx {
         }
         let Some((owner, kind)) = playlist_parts(target) else { return };
         match action {
-            PlaylistCardAction::Play => self.play_target(target, title),
+            PlaylistCardAction::Play => self.play_target(target, title, None),
             PlaylistCardAction::Pin => self.toggle_pin(target.to_string()),
             PlaylistCardAction::Like => {
                 if self.playlist_card_state(target).can_like {

@@ -521,7 +521,7 @@ impl Ctx {
                 None => yamusic_core::config::log(format!("ссылка не открыта: {arg}")),
             },
             "concert" => sys::open_url(&format!("https://music.yandex.ru/concert/{arg}")),
-            "album" | "playlist" if play => self.play_target(target, title),
+            "album" | "playlist" if play => self.play_target(target, title, None),
             "artist" if play => {
                 let Some(net) = self.st.borrow().net.clone() else { return };
                 net.play_artist(&self.player, arg, title, None);
@@ -531,8 +531,8 @@ impl Ctx {
         }
     }
 
-    /// «Слушать» на карточке: альбом или плейлист целиком с первого трека.
-    pub(in crate::gui) fn play_target(self: &Rc<Self>, target: &str, title: &str) {
+    /// Альбом или плейлист целиком с трека `from`, без него — с первого.
+    pub(in crate::gui) fn play_target(self: &Rc<Self>, target: &str, title: &str, from: Option<Track>) {
         let (net, request) = {
             let mut st = self.st.borrow_mut();
             let Some(net) = st.net.clone() else { return };
@@ -552,7 +552,14 @@ impl Ctx {
                         return;
                     }
                     match res {
-                        Ok((tracks, kind, id)) => c.play_tracks(tracks, 0, kind, &id, &title),
+                        Ok((tracks, kind, id)) => match from {
+                            // Трека в списке уже нет: включаем его одного.
+                            Some(t) => match tracks.iter().position(|x| x.id == t.id) {
+                                Some(i) => c.play_tracks(tracks, i, kind, &id, &title),
+                                None => c.play_tracks(vec![t], 0, kind, &id, &title),
+                            },
+                            None => c.play_tracks(tracks, 0, kind, &id, &title),
+                        },
                         Err(e) => c.toast(format!("Не удалось включить: {e}")),
                     }
                 })
