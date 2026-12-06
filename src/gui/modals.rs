@@ -10,7 +10,7 @@ use state::ListDownload;
 use yamusic_core::api::Track;
 use yamusic_core::config::{log, Config};
 use yamusic_core::data::net_store::Data;
-use yamusic_core::data::save::{file_name_max, save_track, saved_already};
+use yamusic_core::data::save::{list_dir, save_track, saved_already, Naming};
 use yamusic_core::fmt::tracks_word;
 use yamusic_core::player::{Cmd, Loudness};
 
@@ -30,10 +30,6 @@ pub(super) fn music_dir(cfg: &Config) -> std::path::PathBuf {
         return cfg.download_dir.clone().into();
     }
     sys::music_dir().join("Яндекс Музыка")
-}
-
-fn file_name(s: &str) -> String {
-    file_name_max(s, 100)
 }
 
 impl Ctx {
@@ -377,7 +373,7 @@ impl Ctx {
         self.toast(format!("Скачиваем «{}»", t.title));
         std::thread::spawn(move || {
             let vendor = concat!("yamusic-rs ", env!("CARGO_PKG_VERSION"));
-            match save_track(&api, &dir, &t, flac, vendor, &AtomicBool::new(false)) {
+            match save_track(&api, &dir, &t, Naming::Plain, flac, vendor, &AtomicBool::new(false)) {
                 Ok(p) => {
                     let _ = slint::invoke_from_event_loop(move || with_ctx(|c| c.toast_saved(&p)));
                 }
@@ -386,8 +382,8 @@ impl Ctx {
         });
     }
 
-    /// Скачать список в «Музыка/Яндекс Музыка/<название>», по одному треку, с прогрессом.
-    fn download_tracks(self: &Rc<Self>, folder: String, tracks: Vec<Track>) {
+    /// Скачать список в «Музыка/Яндекс Музыка/<папка>», по одному треку, с прогрессом.
+    fn download_tracks(self: &Rc<Self>, folder: std::path::PathBuf, naming: Naming, tracks: Vec<Track>) {
         if tracks.is_empty() {
             return;
         }
@@ -401,7 +397,7 @@ impl Ctx {
         self.st.borrow_mut().list.download = Some(ListDownload { list_key: ListDownload::key(&net.uid, &list_key), uid: net.uid.clone(), stop: stop.clone() });
         self.toast(format!("Скачиваем {}", tracks_word(tracks.len() as u64)));
         let api = net.api.clone();
-        let dir = music_dir(&self.st.borrow().cfg).join(file_name(&folder));
+        let dir = music_dir(&self.st.borrow().cfg).join(folder);
         let flac = self.st.borrow().cfg.download_flac;
         std::thread::spawn(move || {
             let total = tracks.len();
@@ -410,11 +406,11 @@ impl Ctx {
                 if stop.load(Ordering::Relaxed) {
                     break;
                 }
-                if saved_already(&dir, t) {
+                if saved_already(&dir, t, naming) {
                     ok += 1;
                     continue;
                 }
-                match save_track(&api, &dir, t, flac, concat!("yamusic-rs ", env!("CARGO_PKG_VERSION")), &stop) {
+                match save_track(&api, &dir, t, naming, flac, concat!("yamusic-rs ", env!("CARGO_PKG_VERSION")), &stop) {
                     Ok(_) => ok += 1,
                     Err(_) if stop.load(Ordering::Relaxed) => break,
                     Err(e) => {
@@ -454,7 +450,8 @@ pub(super) fn bind(app: &App) {
         with_ctx(|c| {
             let Some(data) = c.list() else { return };
             let Data::List(l) = &*data else { return };
-            c.download_tracks(l.title.clone(), l.tracks.clone());
+            let (folder, naming) = list_dir(l.album.as_ref().map(|a| a.artists.as_str()), &l.title);
+            c.download_tracks(folder, naming, l.tracks.clone());
         })
     });
 }

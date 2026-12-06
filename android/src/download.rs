@@ -6,12 +6,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use yamusic_core::api::{self, Api, Track};
 use yamusic_core::config::log;
-use yamusic_core::data::save::{file_name_max, save_track, saved_already};
+use yamusic_core::data::save::{save_track, saved_already, Naming};
 
 static BUSY: AtomicBool = AtomicBool::new(false);
 
 /// `folder` пустой — файлы ложатся прямо в «Музыка/Яндекс Музыка».
-pub fn start(api: Arc<Api>, folder: &str, tracks: Vec<Track>) {
+pub fn start(api: Arc<Api>, folder: &Path, naming: Naming, tracks: Vec<Track>) {
     if tracks.is_empty() {
         return;
     }
@@ -27,10 +27,7 @@ pub fn start(api: Arc<Api>, folder: &str, tracks: Vec<Track>) {
         toast("Скачивание уже идёт");
         return;
     }
-    let mut dir = music.join("Яндекс Музыка");
-    if !folder.is_empty() {
-        dir = dir.join(file_name_max(folder, 100));
-    }
+    let dir = music.join("Яндекс Музыка").join(folder);
     // Lossless качаем, когда в настройках выбрано «Превосходное».
     let flac = api::QUALITY.load(Ordering::Relaxed) == 0;
     let total = tracks.len();
@@ -39,11 +36,11 @@ pub fn start(api: Arc<Api>, folder: &str, tracks: Vec<Track>) {
         let tmp = sys::cache_base().join("downloads");
         let (mut ok, mut failed) = (0, 0);
         for t in &tracks {
-            if saved_already(&dir, t) {
+            if saved_already(&dir, t, naming) {
                 ok += 1;
                 continue;
             }
-            match save_track(&api, &tmp, t, flac, concat!("yamusic-rs ", env!("CARGO_PKG_VERSION")), &AtomicBool::new(false))
+            match save_track(&api, &tmp, t, naming, flac, concat!("yamusic-rs ", env!("CARGO_PKG_VERSION")), &AtomicBool::new(false))
                 .and_then(|file| move_to(&file, &dir))
             {
                 Ok(path) => {

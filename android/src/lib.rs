@@ -214,7 +214,7 @@ fn logged_in(ui: &App, token: &str, player: &Player) {
     let a = api.clone();
     ui.global::<Now>().on_download(move || {
         if let Some(t) = p.state().track {
-            download::start(a.clone(), "", vec![t]);
+            download::start(a.clone(), std::path::Path::new(""), yamusic_core::data::save::Naming::Plain, vec![t]);
         }
     });
     profile::start(ui, api);
