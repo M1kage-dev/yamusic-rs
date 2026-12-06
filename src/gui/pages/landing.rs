@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use slint::{Color, ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use yamusic_core::api::{Card, Track};
-use yamusic_core::api::landing::{BlockDef, LBlock as Block, LCard as Card2};
+use yamusic_core::api::landing::{parse_block, BlockDef, LBlock as Block, LCard as Card2};
 use yamusic_core::data::net_store::Data;
 use yamusic_core::fmt::group_digits;
 use yamusic_core::player::{Cmd, ListKind, Source};
@@ -79,6 +79,11 @@ pub(in crate::gui) fn card_cover(target: &str) -> Option<String> {
 /// У afisha другие размеры картинок: только 100, 200 и 400.
 fn afisha_size(px: u32) -> u32 {
     [100, 200, 400].into_iter().find(|&s| s >= px).unwrap_or(400)
+}
+
+/// Карточка блока лендинга для сетки «Смотреть всё».
+fn grid_card(c: Card2) -> Card {
+    Card { title: c.title, subtitle: c.subtitle, year: c.sub2, likes: c.likes, covers: c.covers, round: c.round, explicit: c.explicit, target: c.target, kind: c.kind }
 }
 
 impl Ctx {
@@ -617,6 +622,11 @@ impl Ctx {
         if def.kind == "CHART_TRACKS" {
             return self.navigate(Page::Chart, None, true);
         }
+        // В блоке только начало чарта подкастов, весь он — на `/chart/podcasts`.
+        if def.kind == "PODCASTS_CHART_ALBUMS" {
+            self.st.borrow_mut().browse.grid_titles.insert("podcasts-chart".into(), def.title.clone());
+            return self.navigate(Page::Grid, Some("podcasts-chart".into()), true);
+        }
         if let Some(t) = &blk.target {
             return self.open_target(t, &def.title);
         }
@@ -632,10 +642,7 @@ impl Ctx {
             return self.navigate(Page::Grid, Some(key), true);
         }
         // «Смотреть всё»: карточки блока сеткой.
-        let cards: Vec<Card> = LS.with(|l| l.borrow().cards.get(b).cloned()).unwrap_or_default()
-            .into_iter()
-            .map(|c| Card { title: c.title, subtitle: c.subtitle, year: c.sub2, likes: c.likes, covers: c.covers, round: c.round, explicit: c.explicit, target: c.target, kind: c.kind })
-            .collect();
+        let cards: Vec<Card> = LS.with(|l| l.borrow().cards.get(b).cloned()).unwrap_or_default().into_iter().map(grid_card).collect();
         let key = format!("landing-{}", def.id);
         self.st.borrow_mut().browse.cards.insert(key.clone(), cards);
         self.st.borrow_mut().browse.grid_titles.insert(key.clone(), def.title.clone());
@@ -764,6 +771,7 @@ impl Ctx {
                 "ar-compilations" => one(net.api.artist_albums(arg, "also-albums")),
                 "ar-similar" => one(net.api.similar_artists(arg)),
                 "entities" => one(net.api.block_entities(arg)),
+                "podcasts-chart" => one(net.api.get_raw("/chart/podcasts").map(|v| parse_block("PODCASTS_CHART_ALBUMS", &v).cards.into_iter().map(grid_card).collect())),
                 "disliked-artists" => one(net.api.disliked_artists(&net.uid).map(|list| list.iter().map(yamusic_core::api::artist_card).collect())),
                 _ => Ok(vec![(String::new(), cached)]),
             };
