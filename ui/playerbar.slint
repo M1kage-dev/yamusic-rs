@@ -180,6 +180,7 @@ export component PlayerBar inherits Rectangle {
             // По высоте кнопок справа (y 24, 32 px), чтобы надпись стояла на их середине.
             if on && App.track-format != "": Text {
                 x: parent.width - 201px - self.width;
+                visible: self.x >= c + 172px;
                 y: 24px;
                 height: 32px;
                 text: App.track-format;
