@@ -1,12 +1,12 @@
 //! Скачивание треков в «Музыку» телефона, с тегами и обложкой, как на десктопе.
 
-use crate::api::{self, Api, Track};
-use crate::config::log;
-use crate::save::{file_name_max, save_track, saved_already};
 use crate::{sys, toast};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use yamusic_core::api::{self, Api, Track};
+use yamusic_core::config::log;
+use yamusic_core::data::save::{file_name_max, save_track, saved_already};
 
 static BUSY: AtomicBool = AtomicBool::new(false);
 
@@ -43,7 +43,9 @@ pub fn start(api: Arc<Api>, folder: &str, tracks: Vec<Track>) {
                 ok += 1;
                 continue;
             }
-            match save_track(&api, &tmp, t, flac, &AtomicBool::new(false)).and_then(|file| move_to(&file, &dir)) {
+            match save_track(&api, &tmp, t, flac, concat!("yamusic-rs ", env!("CARGO_PKG_VERSION")), &AtomicBool::new(false))
+                .and_then(|file| move_to(&file, &dir))
+            {
                 Ok(path) => {
                     sys::scan_file(&path);
                     ok += 1;

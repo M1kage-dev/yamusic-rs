@@ -1,9 +1,5 @@
 //! Светлые страницы: стек живёт в UI-потоке, данные качаются в фоне.
 
-use crate::api::{self, Api, Track};
-use crate::config::log;
-use crate::landing::{self, LBlock, LCard};
-use crate::player::{After, Cmd, ListKind, Player, Shared, Source};
 use crate::{now, sys, App, Icons, PBlock, PCard, PPage, PRow, Pages, IMAGES};
 use chrono::{Datelike, NaiveDate};
 use serde_json::Value;
@@ -15,6 +11,11 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use yamusic_core::api::landing::{self, LBlock, LCard};
+use yamusic_core::api::{self, Api, Track};
+use yamusic_core::config::log;
+use yamusic_core::fmt;
+use yamusic_core::player::{After, Cmd, ListKind, Player, Shared, Source};
 
 // Виды блоков, те же в pages.slint (global K).
 const CARDS: i32 = 1;
@@ -273,7 +274,7 @@ pub fn start(ui: &App, api: Arc<Api>, player: Player) {
             menu_track: None,
         })
     });
-    ui.on_tab_clicked(|t| tab(t));
+    ui.on_tab_clicked(tab);
     let p = ui.global::<Pages>();
     p.on_back(back);
     p.on_open_search(|| push(Key::Search));
@@ -606,7 +607,7 @@ fn episode_day(day: NaiveDate, today: NaiveDate) -> String {
     if today.pred_opt() == Some(day) {
         return "Вчера".into();
     }
-    let text = format!("{} {}", day.day(), landing::MONTHS[day.month0() as usize]);
+    let text = format!("{} {}", day.day(), fmt::MONTHS[day.month0() as usize]);
     if day.year() == today.year() { text } else { format!("{text} {} г.", day.year()) }
 }
 
@@ -1229,8 +1230,10 @@ fn landing_block(kind: &str, title: &str, more: bool, uri: &str, b: LBlock) -> B
     out
 }
 
+type SkeletonTabs = Vec<(String, Vec<landing::BlockDef>)>;
+
 /// Скелет мобильного клиента: блоки над вкладками и блоки каждой вкладки.
-fn skeleton(api: &Api, id: &str) -> Result<(Vec<landing::BlockDef>, Vec<(String, Vec<landing::BlockDef>)>), String> {
+fn skeleton(api: &Api, id: &str) -> Result<(Vec<landing::BlockDef>, SkeletonTabs), String> {
     let v = api.get_raw(&format!("/landing/skeleton/{id}?showWizard=false"))?;
     let sk = landing::parse_skeleton(&v, None);
     Ok((sk.head, sk.tabs.into_iter().map(|t| (t.title, t.blocks)).collect()))
@@ -1262,7 +1265,7 @@ fn shortcut(title: &str, icon: &str, target: &str, bg: [u8; 3], fg: [u8; 3]) -> 
 }
 
 pub fn tracks_word(n: u64) -> String {
-    crate::net::tracks_word(n)
+    fmt::tracks_word(n)
 }
 
 fn fetch(api: &Api, uid: &str, key: &Key) -> Result<PageData, String> {
@@ -1359,7 +1362,7 @@ fn fetch(api: &Api, uid: &str, key: &Key) -> Result<PageData, String> {
             };
             let pos = (1..=tracks.len()).map(|n| n.to_string()).collect();
             let podcast = a.kind == "podcast";
-            let episodes = if podcast { crate::net::plural(tracks.len() as u64, "выпуск", "выпуска", "выпусков") } else { "Оглавление".into() };
+            let episodes = if podcast { fmt::plural(tracks.len() as u64, "выпуск", "выпуска", "выпусков") } else { "Оглавление".into() };
             let list = Block { kind: NUMBERED, pos, subtitle: a.artists.clone(), best: true, dates: podcast, ..Block::tracks("", tracks) };
             let cover = LCard { covers: a.cover.iter().cloned().collect(), ..Default::default() };
             let wave = Block { subtitle: a.title.clone(), bg, cards: vec![cover], ..Block::new(WAVE, "Моя волна по альбому") };
@@ -1441,7 +1444,7 @@ fn fetch(api: &Api, uid: &str, key: &Key) -> Result<PageData, String> {
             d
         }
         Key::History => {
-            let days = crate::history::load(api)?;
+            let days = api::history::load(api)?;
             let blocks = days
                 .iter()
                 .map(|day| {
@@ -1502,7 +1505,7 @@ fn likes_text(n: u64) -> String {
     if n == 0 {
         String::new()
     } else {
-        crate::net::group_digits(n)
+        fmt::group_digits(n)
     }
 }
 
@@ -1582,7 +1585,7 @@ fn artist(api: &Api, id: &str) -> Result<PageData, String> {
     let about = str_at(&brief, "/artist/description/text").to_string();
     let photo = a.cover.clone();
     let head = Block {
-        subtitle: a.listeners.map(|n| format!("{} за месяц", crate::net::group_digits(n))).unwrap_or_default(),
+        subtitle: a.listeners.map(|n| format!("{} за месяц", fmt::group_digits(n))).unwrap_or_default(),
         image: photo.clone(),
         bg: a.color,
         text: likes_text(likes),

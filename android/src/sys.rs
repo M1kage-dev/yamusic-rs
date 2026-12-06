@@ -38,7 +38,7 @@ pub fn hostname() -> Option<String> {
 
 /// Открыть адрес в браузере.
 pub fn open_url(url: &str) {
-    let Some(url) = crate::client::browser_url(url) else { return };
+    let Some(url) = yamusic_core::api::client::browser_url(url) else { return };
     let ok = with_env(|env, activity| {
         let text = env.new_string(&url)?;
         let uri = env
@@ -56,7 +56,7 @@ pub fn open_url(url: &str) {
         Ok(())
     });
     if ok.is_none() {
-        crate::config::log(format!("не удалось открыть {url}"));
+        yamusic_core::config::log(format!("не удалось открыть {url}"));
     }
 }
 
@@ -87,7 +87,7 @@ pub fn share(text: &str) {
         Ok(())
     });
     if ok.is_none() {
-        crate::config::log("не удалось открыть «Поделиться»");
+        yamusic_core::config::log("не удалось открыть «Поделиться»");
     }
 }
 

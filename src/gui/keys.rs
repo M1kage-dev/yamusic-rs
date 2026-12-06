@@ -7,9 +7,16 @@
 //! - Действие то же, что у кнопки: клавиши вызывают те же колбэки.
 //! - Клавиши можно переназначить в окне «Горячие клавиши», они хранятся в config.json.
 
-use super::*;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
+use std::rc::Rc;
+use std::time::Duration;
+
+use slint::{ComponentHandle, ModelRc, SharedString, Timer, VecModel};
+use slint::winit_030::winit;
 use winit::keyboard::{KeyCode, ModifiersState};
+
+use super::{with_ctx, App, Ctx, Page, ShortcutItem};
 
 /// Шаг громкости клавишами: `increase/decreaseExponentVolume(.05)`.
 const VOLUME_STEP: f64 = 0.05;
