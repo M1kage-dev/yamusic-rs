@@ -10,6 +10,17 @@ use super::types::{
     playlist_remove_index, s, tabs, Artist, Card, Collection, Pin, Playlist, Res, Track,
 };
 
+/// Предел оригинала на размер своего трека: 400 МБ.
+pub const UPLOAD_LIMIT: u64 = 400 << 20;
+
+/// Итог загрузки своего трека.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Upload {
+    Sent,
+    /// Превышен лимит загруженных треков на аккаунт.
+    TooManyFiles,
+}
+
 /// «Добавлять треки в конец плейлиста».
 pub static ADD_TO_END: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -306,5 +317,53 @@ impl Api {
                 .body(body),
         )?;
         Ok(v.pointer("/cover/uri").and_then(|u| u.as_str()).unwrap_or("").to_string())
+    }
+
+    /// Загружает свой трек в плейлист: адрес выдаёт `loader/upload-url`, файл уходит туда формой `file`.
+    pub fn upload_track(&self, uid: &str, kind: &str, path: &std::path::Path) -> Res<Upload> {
+        use std::io::{Cursor, Read};
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("track").replace('"', "");
+        let playlist = format!("{uid}:{kind}");
+        let v = self.send_raw(self.desktop_req(Method::POST, "/loader/upload-url").query(&[("uid", uid), ("playlist-id", &playlist), ("path", &name)]))?;
+        if v.as_str() == Some("TOO_MANY_FILES") || v.get("result").and_then(Value::as_str) == Some("TOO_MANY_FILES") {
+            return Ok(Upload::TooManyFiles);
+        }
+        let target = v.get("post-target").and_then(Value::as_str).ok_or_else(|| format!("нет адреса загрузки: {}", short(&v.to_string())))?;
+        let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        let len = file.metadata().map_err(|e| e.to_string())?.len();
+        let boundary = format!("----yml{:x}", now().as_nanos());
+        let head = format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: {}\r\n\r\n",
+            audio_mime(&name)
+        );
+        let tail = format!("\r\n--{boundary}--\r\n");
+        let size = head.len() as u64 + len + tail.len() as u64;
+        let body = Cursor::new(head.into_bytes()).chain(file).chain(Cursor::new(tail.into_bytes()));
+        // Заголовки API адресу загрузки не нужны, как и у оригинала.
+        let rb = self
+            .http
+            .post(target)
+            .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+            .timeout(std::time::Duration::from_secs(3600))
+            .body(reqwest::blocking::Body::sized(body, size));
+        let (status, text) = self.send_text(rb)?;
+        if !status.is_success() {
+            return Err(format!("HTTP {status}: {}", short(&text)));
+        }
+        Ok(Upload::Sent)
+    }
+}
+
+/// MIME по расширению: браузер оригинала шлёт тип файла.
+fn audio_mime(name: &str) -> &'static str {
+    match name.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
+        "mp3" => "audio/mpeg",
+        "flac" => "audio/flac",
+        "wav" => "audio/wav",
+        "m4a" | "mp4" => "audio/mp4",
+        "aac" => "audio/aac",
+        "ogg" | "opus" => "audio/ogg",
+        "wma" => "audio/x-ms-wma",
+        _ => "application/octet-stream",
     }
 }

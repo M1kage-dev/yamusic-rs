@@ -5,7 +5,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use slint::{Color, ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
-use yamusic_core::api::{album_kind_word, target, Track};
+use yamusic_core::api::{album_kind_word, target, Track, Upload, UPLOAD_LIMIT};
+use yamusic_core::config::log;
 use yamusic_core::data::net_store::{Data, ListData, Net};
 use yamusic_core::fmt::{date_ru, group_digits, tracks_word};
 use yamusic_core::player::{After, Cmd, ListKind, Source};
@@ -441,6 +442,46 @@ impl Ctx {
         });
     }
 
+    /// «Загрузить трек»: свои файлы по одному в плейлист, итог тостом, как у оригинала.
+    fn list_upload(self: &Rc<Self>) {
+        let Some((uid, kind, title)) = self.own_playlist() else { return };
+        let Some(net) = self.st.borrow().net.clone() else { return };
+        let ui = self.ui();
+        let files = sys::pick_audio(ui.window(), &crate::i18n::tr("Загрузить трек"));
+        if files.is_empty() {
+            return;
+        }
+        std::thread::spawn(move || {
+            let mut failed = false;
+            for path in files.iter().map(std::path::Path::new) {
+                if std::fs::metadata(path).is_ok_and(|m| m.len() > UPLOAD_LIMIT) {
+                    net.say(crate::i18n::tr("Файл слишком большой для загрузки"));
+                    failed = true;
+                    continue;
+                }
+                match net.api.upload_track(&uid, &kind, path) {
+                    Ok(Upload::Sent) => Self::refresh_playlist(&net, &uid, &kind),
+                    Ok(Upload::TooManyFiles) => {
+                        net.say(crate::i18n::tr("Превышен лимит по количеству загруженных треков"));
+                        return;
+                    }
+                    Err(e) => {
+                        log(format!("загрузка {}: {e}", path.display()));
+                        failed = true;
+                    }
+                }
+            }
+            net.say(if failed {
+                format!("Ошибка при загрузке треков в плейлист «{title}»")
+            } else {
+                format!("Загрузили все треки в плейлист «{title}»")
+            });
+            // Сервер обрабатывает файл не сразу: дочитать плейлист, когда треки станут доступны.
+            std::thread::sleep(std::time::Duration::from_secs(10));
+            Self::refresh_playlist(&net, &uid, &kind);
+        });
+    }
+
     fn list_remove_track(self: &Rc<Self>, row: usize) {
         let Some((uid, kind, title)) = self.own_playlist() else { return };
         let Some(net) = self.st.borrow().net.clone() else { return };
@@ -517,6 +558,7 @@ pub(super) fn bind(app: &App) {
     app.on_list_save_title(|t| with_ctx(|c| c.list_save("name", t.to_string())));
     app.on_list_save_desc(|t| with_ctx(|c| c.list_save("description", t.to_string())));
     app.on_list_change_cover(|| with_ctx(|c| c.list_change_cover()));
+    app.on_list_upload(|| with_ctx(|c| c.list_upload()));
     app.on_list_remove_track(|i| with_ctx(|c| c.list_remove_track(i.max(0) as usize)));
     app.on_list_open_artist(|i| {
         with_ctx(|c| {
