@@ -15,7 +15,7 @@ pub mod ynison;
 pub use client::{iso_now, set_lang, Api, StreamUrl, QUALITY, STOPPED};
 pub use collection::{Upload, ADD_TO_END, UPLOAD_LIMIT};
 pub use types::{
-    album_card, album_kind_word, artist_card, pic, playlist_card, Account, Album, AlbumAbout, Artist, ArtistFull, Batch, Card, Collection,
+    album_card, album_kind_word, artist_card, pic, pic_wide, playlist_card, Account, Album, AlbumAbout, Artist, ArtistFull, Batch, Card, Collection,
     Lyrics, Mood, Named, Pin, Playlist, Res, Search, SearchLanding, SyncLine, Track, TrackInfo, WaveSession, WaveSettingGroup, WheelItem,
     WAVE,
 };

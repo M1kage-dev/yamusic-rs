@@ -1122,7 +1122,8 @@ fn load_block_images(blocks: &Rc<VecModel<PBlock>>, bi: usize, b: &Block, shown_
             }
             for (slot, uri) in c.covers.iter().filter(|u| !u.is_empty()).take(2).enumerate() {
                 let m = cards.clone();
-                images.get_cancellable(&api::pic(uri, size), size, move |img| {
+                let url = if b.kind == BANNERS { api::pic_wide(uri) } else { api::pic(uri, size) };
+                images.get_cancellable(&url, size, move |img| {
                     if let Some(mut row) = m.row_data(i) {
                         if slot == 0 {
                             row.cover = img.clone();

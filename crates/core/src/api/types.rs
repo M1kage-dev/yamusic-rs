@@ -28,6 +28,16 @@ pub fn pic(uri: &str, size: u32) -> String {
     format!("https://{}", uri.replace("%%", &format!("{size}x{size}")))
 }
 
+/// Промо-картинка целиком, без обрезки до квадрата, как в мобильном клиенте.
+pub fn pic_wide(uri: &str) -> String {
+    if uri.contains("/get-music-feed-promotion/") {
+        // `mWxH` вписывает картинку в рамку, а не обрезает: 1146×765 → 1000×668.
+        format!("https://{}", uri.trim_start_matches("https://").replace("%%", "m1000x1000"))
+    } else {
+        pic(uri, 1000)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Named {
     pub id: String,
@@ -1054,6 +1064,7 @@ mod tests {
         let promo = "avatars.yandex.net/get-music-feed-promotion/1/a-landing.image/%%";
         assert_eq!(pic(promo, 356), "https://avatars.yandex.net/get-music-feed-promotion/1/a-landing.image/400x400");
         assert_eq!(pic(promo, 445), "https://avatars.yandex.net/get-music-feed-promotion/1/a-landing.image/800x800");
+        assert_eq!(pic_wide(promo), "https://avatars.yandex.net/get-music-feed-promotion/1/a-landing.image/m1000x1000");
     }
 
     #[test]

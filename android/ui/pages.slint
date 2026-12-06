@@ -780,7 +780,7 @@ component BlockView inherits Rectangle {
         : root.kind == K.artist-head ? root.artist-h
         : root.kind == K.list-head ? 436px
         : root.kind == K.play ? 88px
-        : root.kind == K.banners ? (root.width - 48px) * 0.6 + 64px
+        : root.kind == K.banners ? (root.width - 32px) * 0.613 + 64px
         : root.kind == K.grid ? root.card-rows * (root.cell + 64px)
         : root.kind == K.text ? txt.preferred-height + 16px
         : root.kind == K.empty ? 120px
@@ -1426,35 +1426,38 @@ component BlockView inherits Rectangle {
             }
         }
     }
+    // Промо во всю ширину: картинка целиком, под ней две строки шириной карточки.
     if root.kind == K.banners: banners := Flickable {
         y: root.top;
-        property <length> w: self.width - 48px;
-        height: self.w * 0.6 + 64px;
-        content-width: 16px + root.block.cards.length * (self.w + 12px) + 4px;
+        property <length> w: self.width - 32px;
+        property <length> h: self.w * 0.613;
+        height: self.h + 64px;
+        content-width: 16px + root.block.cards.length * (self.w + 8px) + 8px;
         for c[i] in root.block.cards: Rectangle {
-            x: 16px + i * (banners.w + 12px);
+            x: 16px + i * (banners.w + 8px);
             width: banners.w;
             Cover {
+                y: 0;
                 width: banners.w;
-                height: banners.w * 0.6;
+                height: banners.h;
                 radius: 12px;
                 source: c.cover;
             }
             Text {
-                y: banners.w * 0.6 + 10px;
-                width: banners.width;
+                y: banners.h + 8px;
+                width: banners.w;
                 text: c.title;
                 color: T.fg;
-                font-size: 17px;
+                font-size: 16px;
                 font-weight: 500;
                 overflow: elide;
             }
             Text {
-                y: banners.w * 0.6 + 32px;
-                width: banners.width;
+                y: banners.h + 32px;
+                width: banners.w;
                 text: c.subtitle;
                 color: T.fg.with-alpha(0.50);
-                font-size: 14px;
+                font-size: 16px;
                 overflow: elide;
             }
             TouchArea {
