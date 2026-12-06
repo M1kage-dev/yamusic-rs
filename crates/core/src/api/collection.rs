@@ -126,6 +126,25 @@ impl Api {
         Ok(out)
     }
 
+    /// Добавленные подкасты и книги (`likes/albums/page` с `metaType=podcast`), как у страницы оригинала.
+    pub fn liked_nonmusic(&self, uid: &str) -> Res<Vec<Card>> {
+        let mut out = Vec::new();
+        for page in 0..10 {
+            let v = self.get_raw(&format!("/users/{uid}/likes/albums/page?rich=true&page={page}&pageSize=100&metaType=podcast"))?;
+            let batch: Vec<Card> = v
+                .get("albums")
+                .and_then(|a| a.as_array())
+                .map(|a| a.iter().filter_map(|x| parse_album(x.get("album")?)).map(|a| album_card(&a)).collect())
+                .unwrap_or_default();
+            let n = batch.len();
+            out.extend(batch);
+            if n < 100 {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
     /// Понравившиеся плейлисты как цели: playlist:UID:KIND.
     pub fn liked_playlist_keys(&self, uid: &str) -> Res<Vec<String>> {
         let v = self.get(&format!("/users/{uid}/likes/playlists"), &[])?;

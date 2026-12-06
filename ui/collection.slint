@@ -272,6 +272,12 @@ component CollectionContent inherits TouchArea {
                 }
             }
 
+            // «Подкасты и книги»: подписки на подкасты и добавленные книги сеткой, как «Добавленные подкасты и книги» оригинала.
+            Rectangle {
+                height: 37px;
+                BlockHeader { x: 0; y: 0; text: T.t("Подкасты и книги"); clicked => { App.open-grid("liked-nonmusic", T.t("Подкасты и книги")); } }
+            }
+
             // «Мои дизлайки»: треки открываются списком, исполнители сеткой.
             Rectangle {
                 height: 73px;

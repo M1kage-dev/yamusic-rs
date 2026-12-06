@@ -772,6 +772,7 @@ impl Ctx {
                 "ar-similar" => one(net.api.similar_artists(arg)),
                 "entities" => one(net.api.block_entities(arg)),
                 "podcasts-chart" => one(net.api.get_raw("/chart/podcasts").map(|v| parse_block("PODCASTS_CHART_ALBUMS", &v).cards.into_iter().map(grid_card).collect())),
+                "liked-nonmusic" => one(net.api.liked_nonmusic(&net.uid)),
                 "disliked-artists" => one(net.api.disliked_artists(&net.uid).map(|list| list.iter().map(yamusic_core::api::artist_card).collect())),
                 _ => Ok(vec![(String::new(), cached)]),
             };
