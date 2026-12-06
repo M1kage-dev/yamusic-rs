@@ -1,5 +1,6 @@
 //! Страница списка треков: плейлист, альбом, «Мне нравится», фильтр и редактирование.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -208,9 +209,17 @@ impl Ctx {
             .filter(|(_, t)| t.matches(&q))
             .map(|(i, _)| i)
             .collect();
+        // Строка с тем же треком на прежнем месте обложку заново не попросит (#261).
+        let loaded: HashMap<SharedString, Image> = self.tracks.iter().filter(|r| r.cover.size().width > 0).map(|r| (r.id, r.cover)).collect();
         let mut items: Vec<TrackItem> = view
             .iter()
-            .map(|&i| self.track_item(&l.tracks[i]))
+            .map(|&i| {
+                let mut item = self.track_item(&l.tracks[i]);
+                if let Some(cover) = loaded.get(&item.id) {
+                    item.cover = cover.clone();
+                }
+                item
+            })
             .collect();
         // «Диск N» — строка той же высоты, что и трек, поэтому строка трека сдвигается на число
         // заголовков над ней, а счёт треков после заголовка идёт снова с 1. Только когда видны
