@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 use yamusic_core::api::{self, Api};
 use yamusic_core::audio::eq;
-use yamusic_core::config::{log, Config, CROSSFADE_SECS};
+use yamusic_core::config::{log, Config};
 use yamusic_core::player::{Cmd, Player};
 use yamusic_core::update::{self, AppInfo};
 
@@ -88,7 +88,7 @@ pub fn bind(ui: &App, player: &Player) {
         c.allow_explicit = allow;
         c.add_to_end = p.get_to_end();
         c.wave_motion = p.get_wave_motion();
-        let crossfade = if p.get_crossfade() { CROSSFADE_SECS } else { 0 };
+        let crossfade = if p.get_crossfade() { c.crossfade_len() } else { 0 };
         if crossfade != c.crossfade_secs {
             c.crossfade_secs = crossfade;
             pl.send(Cmd::Crossfade(c.crossfade()));

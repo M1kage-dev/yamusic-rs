@@ -220,6 +220,7 @@ pub fn run(start_hidden: bool) -> Result<(), slint::PlatformError> {
     app.set_log_volume(cfg.log_volume);
     app.set_wave_motion(cfg.wave_motion);
     app.set_crossfade(cfg.crossfade_secs > 0);
+    app.set_crossfade_secs(cfg.crossfade_len() as i32);
     app.set_hidden_blocks(pages::landing::hidden_titles(&cfg).into());
     let places = Rc::new(Places::default());
     places.mini.set(cfg.mini_pos.map(|[x, y]| slint::PhysicalPosition::new(x, y)));
