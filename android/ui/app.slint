@@ -230,6 +230,8 @@ export component App inherits EdgeSwipeGuard {
 
     if root.logged-in: wave := Rectangle {
         x: root.rail-width;
+        // Элемент без y Slint ставит по центру родителя (#256).
+        y: 0;
         width: root.width - self.x;
         height: root.height - root.nav-height;
         visible: !Pages.shown;
