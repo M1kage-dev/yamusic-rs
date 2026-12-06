@@ -435,23 +435,22 @@ export component App inherits EdgeSwipeGuard {
                     }
                 }
                 // Плашку листают вбок, как обложку в плеере: влево следующий трек, вправо предыдущий.
-                plate-swipe := SwipeGestureHandler {
-                    property <length> shift: self.swiping ? self.current-position.x - self.pressed-position.x : 0px;
-                    enabled: Now.has-track;
-                    handle-swipe-left: true;
-                    handle-swipe-right: true;
-                    swiped => {
-                        if self.current-position.x - self.pressed-position.x < -60px {
-                            Now.next();
-                        } else if self.current-position.x - self.pressed-position.x > 60px {
-                            Now.prev();
+                // Сдвиг считает сама TouchArea: из SwipeGestureHandler касание доходило до неё тапом (#241).
+                plate-swipe := TouchArea {
+                    property <length> shift: self.pressed && Now.has-track ? self.mouse-x - self.pressed-x : 0px;
+                    property <bool> swiping: self.pressed;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.up && Now.has-track {
+                            if self.mouse-x - self.pressed-x < -60px {
+                                Now.next();
+                            } else if self.mouse-x - self.pressed-x > 60px {
+                                Now.prev();
+                            }
                         }
                     }
-                    TouchArea {
-                        clicked => {
-                            if Now.has-track {
-                                player.open = true;
-                            }
+                    clicked => {
+                        if Now.has-track && abs(self.mouse-x - self.pressed-x) <= 60px {
+                            player.open = true;
                         }
                     }
                 }
