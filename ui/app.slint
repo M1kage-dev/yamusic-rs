@@ -210,6 +210,16 @@ export component AppWindow inherits Window {
         }
     }
 
+    // Карточка трека — там же, где «О треке», но без подложки: страницу под ней можно листать.
+    if App.track-card-open && !App.fullscreen: Fade {
+        x: content.x + content.width - self.width - Theme.spacer-size-m;
+        y: content.y + Theme.spacer-size-m;
+        width: 430px;
+        height: max(0px, content.height - 2 * Theme.spacer-size-m);
+        rise: 8px;
+        TrackCard { height: parent.height; }
+    }
+
     // Клик по странице закрывает панель. Плеер остаётся поверх этой области.
     if App.eq-open: TouchArea {
         clicked => { App.eq-open = false; }
@@ -263,16 +273,6 @@ export component AppWindow inherits Window {
             rise: 8px;
             TrackAboutModal { height: parent.height; }
         }
-    }
-
-    // Карточка трека — там же, где «О треке», но без подложки: страницу под ней можно листать.
-    if App.track-card-open && !App.fullscreen: Fade {
-        x: content.x + content.width - self.width - Theme.spacer-size-m;
-        y: content.y + Theme.spacer-size-m;
-        width: 430px;
-        height: max(0px, content.height - 2 * Theme.spacer-size-m);
-        rise: 8px;
-        TrackCard { height: parent.height; }
     }
 
     // «Горячие клавиши»: по центру на затемнённой подложке, клик мимо закрывает.
