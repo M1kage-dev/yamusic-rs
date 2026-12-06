@@ -135,6 +135,7 @@ impl Ctx {
             Repeat::One => 2,
         });
         app.set_is_wave(s.source.station().is_some());
+        app.set_nonmusic(s.track.as_ref().is_some_and(Track::is_nonmusic));
         // Обычная «Моя волна» подписана просто; всё остальное — «челка» со сбросом.
         let (source_title, context) = match &s.source {
             Source::Wave => ("Моя волна".to_string(), false),

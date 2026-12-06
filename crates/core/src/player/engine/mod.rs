@@ -3,6 +3,7 @@
 mod flow;
 mod loading;
 mod output;
+mod progress;
 mod reactions;
 #[cfg(test)]
 mod tests;
@@ -75,6 +76,9 @@ pub(super) struct Engine {
     wave: WaveTracker,
     current_buf: Option<Arc<Buf>>,
     resume_at: Option<(String, f32)>,
+    /// Места в выпусках, записанные за этот запуск: свежее, чем `streamProgress` в треках.
+    progress: HashMap<String, f32>,
+    progress_at: Instant,
     ynison_due: Option<Instant>,
     ynison_at: Instant,
     account_retry: Option<(Instant, u32)>,
@@ -127,6 +131,8 @@ impl Engine {
             wave: WaveTracker::default(),
             current_buf: None,
             resume_at: None,
+            progress: HashMap::new(),
+            progress_at: Instant::now(),
             ynison_due: None,
             ynison_at: Instant::now(),
             account_retry: None,
@@ -179,6 +185,7 @@ impl Engine {
     }
 
     pub(super) fn end_current(&mut self, fb: Option<&'static str>, defer: bool, reason: &'static str) {
+        self.save_progress(reason == "finish");
         let pos = self.pos();
         let sent = self.play_sent();
         self.wave.end_current(&self.q.source, self.api.clone(), &self.uid, &self.bg, pos, fb, defer, reason, sent);
@@ -241,6 +248,9 @@ impl Engine {
         let playing = self.loaded && !self.paused;
         if self.ynison_due.is_some_and(|at| Instant::now() >= at) || (playing && self.ynison_at.elapsed() >= YNISON_EVERY) {
             self.publish();
+        }
+        if playing && self.progress_at.elapsed() >= progress::PROGRESS_EVERY {
+            self.save_progress(false);
         }
         if playing {
             let (pos, sent) = (self.pos(), self.play_sent());
@@ -482,6 +492,9 @@ impl Engine {
             }
             Cmd::Resume => self.resume(),
             Cmd::Leave(done) => {
+                if let Some(job) = self.progress_job(false) {
+                    job();
+                }
                 if let (Some(api), Some(now)) = (self.api.clone(), self.ynison_now()) {
                     if let Err(e) = crate::api::ynison::publish(api.token(), &crate::api::ynison::device_id(), &now) {
                         log(format!("ynison: {e}"));
@@ -491,6 +504,7 @@ impl Engine {
             }
             Cmd::PlayPause if self.paused => self.resume(),
             Cmd::PlayPause => {
+                self.save_progress(false);
                 self.paused = true;
                 if let Some(l) = &mut self.wave.listen {
                     l.stop();

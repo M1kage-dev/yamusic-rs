@@ -87,6 +87,10 @@ pub struct Track {
     /// День выхода выпуска (`pubDate`) по местному времени.
     #[cfg_attr(target_os = "android", allow(dead_code))]
     pub pub_date: Option<chrono::NaiveDate>,
+    /// Выпуск подкаста или глава книги (`rememberPosition`): место прослушивания хранит сервер.
+    pub remember_position: bool,
+    /// Где остановились в прошлый раз (`streamProgress.endPositionSec`), в секундах.
+    pub stream_progress: Option<f32>,
 }
 
 /// `trackParameters` из ответа API.
@@ -117,6 +121,11 @@ impl Track {
     /// Глава аудиокниги. Сказку (`fairy-tale`) оригинал считает обычным треком: «О треке».
     pub fn is_chapter(&self) -> bool {
         self.kind == "audiobook"
+    }
+
+    /// Выпуск подкаста, глава книги или сказка (`isNonMusic` оригинала).
+    pub fn is_nonmusic(&self) -> bool {
+        matches!(self.kind.as_str(), "podcast-episode" | "audiobook" | "fairy-tale")
     }
 
     /// "trackId:albumId" — такой формат ждут лайки и фидбек волны.
@@ -543,6 +552,8 @@ pub fn parse_track(v: &Value) -> Option<Track> {
         kind: str_of(v, "type"),
         disk: None,
         pub_date: v.get("pubDate").and_then(Value::as_str).and_then(local_day),
+        remember_position: v.get("rememberPosition").and_then(Value::as_bool).unwrap_or(false),
+        stream_progress: v.pointer("/streamProgress/endPositionSec").and_then(Value::as_f64).map(|s| s as f32),
     })
 }
 
@@ -1087,6 +1098,10 @@ mod tests {
         assert!(!t("music").is_episode() && !t("music").is_chapter());
         let plain = parse_track(&json!({"id": 1, "title": "A"})).unwrap();
         assert!(!plain.is_episode() && !plain.is_chapter());
+        assert!(t("podcast-episode").is_nonmusic() && t("fairy-tale").is_nonmusic() && !plain.is_nonmusic());
+        let ep = parse_track(&json!({"id": 1, "title": "A", "rememberPosition": true, "streamProgress": {"endPositionSec": 754, "everFinished": false}}))
+            .unwrap();
+        assert_eq!((ep.remember_position, ep.stream_progress, plain.remember_position, plain.stream_progress), (true, Some(754.0), false, None));
     }
 
     #[test]

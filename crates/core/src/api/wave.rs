@@ -161,6 +161,27 @@ impl Api {
         }
     }
 
+    /// Место в выпуске подкаста или книги (`streams/progress/sync`), как у оригинала.
+    pub fn progress_sync(&self, track_id: &str, position_sec: u64, length_sec: u64) -> Res<()> {
+        let now = iso_now();
+        let stream = json!({
+            "trackId": track_id,
+            "positionSec": position_sec,
+            "trackLengthSec": length_sec,
+            "finished": position_sec >= length_sec,
+            "timestamp": now,
+        });
+        let rb = self
+            .desktop_req(Method::POST, "/streams/progress/sync")
+            .json(&json!({ "lastSyncTimestamp": now, "trackStreams": [stream] }));
+        let (status, text) = self.send_text(rb)?;
+        if status.is_success() {
+            Ok(())
+        } else {
+            Err(format!("HTTP {status}: {}", short(&text)))
+        }
+    }
+
     /// Настройки «Моей волны» (`setting…`), выбранные в любом клиенте.
     pub fn wave_settings(&self) -> Vec<String> {
         let v = match self.get("/rotor/wave/last", &[]) {
