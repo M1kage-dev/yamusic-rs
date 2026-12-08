@@ -8,7 +8,7 @@ use yamusic_core::api::{target, Named, Playlist, Track};
 use yamusic_core::api::links::{iframe_code, owner_link, track_link};
 use yamusic_core::config::log;
 use yamusic_core::data::net_store::{Data, Net};
-use yamusic_core::player::{Cmd, ListKind, Source};
+use yamusic_core::player::{Cmd, ListKind, Repeat, Source};
 
 use crate::platform::sys;
 
@@ -37,7 +37,7 @@ fn queue_toast(what: &str, title: &str, next: bool) -> String {
 
 impl Ctx {
     pub(super) fn menu_entry(&self, id: &str, text: &str, icon: Image, submenu: bool) -> MenuEntry {
-        MenuEntry { id: id.into(), text: crate::i18n::tr(text).into(), icon, submenu, checked: false }
+        MenuEntry { id: id.into(), text: crate::i18n::tr(text).into(), icon, submenu, ..Default::default() }
     }
 
     fn open_track_menu(self: &Rc<Self>, x: f32, y: f32) {
@@ -100,6 +100,49 @@ impl Ctx {
         self.load_menu_playlists();
     }
 
+    /// Меню «…» под волной (`VibeContextMenu` оригинала): закреп, повтор, звук и переходы.
+    fn open_vibe_menu(self: &Rc<Self>, x: f32, y: f32) {
+        let s = self.player.state();
+        let Some(t) = s.track.clone() else { return };
+        let ui = self.ui();
+        let icons = ui.global::<Icons>();
+        let mut items = Vec::new();
+        // Закреп здесь, только когда его нет в меню челки.
+        if let Source::Seed { station, .. } = &s.source {
+            if !ui.global::<App>().get_wave_menu() {
+                let pinned = self.is_pinned(&format!("station:{station}"));
+                let (text, icon) = if pinned { ("Открепить Мою волну", icons.get_m_pin_filled()) } else { ("Закрепить Мою волну", icons.get_m_pin()) };
+                items.push(self.menu_entry("wave-pin", text, icon, false));
+            }
+        }
+        if !t.is_nonmusic() {
+            items.push(self.menu_entry("vibe", "Моя волна по треку", icons.get_m_vibe(), false));
+        }
+        let repeat_icon = if s.repeat == Repeat::One { icons.get_m_repeat_one() } else { icons.get_m_repeat() };
+        let repeat = MenuEntry { divider: !items.is_empty(), lit: s.repeat != Repeat::Off, ..self.menu_entry("wave-repeat", "Повторять", repeat_icon, false) };
+        items.push(repeat);
+        if t.lyrics {
+            items.push(self.menu_entry("lyrics", "Показать текст песни", icons.get_m_sync_lyrics(), false));
+        }
+        items.push(self.menu_entry("queue", "Открыть очередь", icons.get_m_queue(), false));
+        items.push(self.menu_entry("wave-sound", "Настройки звука", icons.get_m_settings(), false));
+        items.push(MenuEntry { divider: true, ..self.menu_entry("playlist", "Добавить в плейлист", icons.get_m_add_playlist(), true) });
+        items.push(self.menu_entry("share", "Поделиться", icons.get_m_share(), true));
+        if t.album_id.is_some() {
+            items.push(self.menu_entry("album", "Перейти к альбому", icons.get_m_album(), false));
+        }
+        let artists = menu_artists(&t);
+        if artists.len() > 1 {
+            self.set_menu_artists(&artists);
+            items.push(self.menu_entry("artists", "Перейти к исполнителям", icons.get_m_artist(), true));
+        } else if !artists.is_empty() {
+            items.push(self.menu_entry("artist", "Перейти к исполнителю", icons.get_m_artist(), false));
+        }
+        self.st.borrow_mut().menu.track = Some(t);
+        self.show_menu(items, x, y, false);
+        self.load_menu_playlists();
+    }
+
     /// Подменю «Перейти к исполнителям»: имена и круглые аватарки 24 px (ArtistItem оригинала).
     fn set_menu_artists(self: &Rc<Self>, artists: &[&Named]) {
         let ui = self.ui();
@@ -131,7 +174,7 @@ impl Ctx {
         let items = artists
             .iter()
             .enumerate()
-            .map(|(i, a)| MenuEntry { id: format!("go-artist:{i}").into(), text: a.name.as_str().into(), icon: Image::default(), submenu: false, checked: false })
+            .map(|(i, a)| MenuEntry { id: format!("go-artist:{i}").into(), text: a.name.as_str().into(), ..Default::default() })
             .collect();
         self.st.borrow_mut().menu.track = Some(t);
         self.show_menu(items, x, y, true);
@@ -293,7 +336,17 @@ impl Ctx {
         let app = ui.global::<App>();
         app.set_menu_width(275.0);
         app.set_menu_themed(app.get_page() != Page::Wave && !app.get_fullscreen());
-        let items = if app.get_classic() { classic::menu(items) } else { items };
+        let mut items = if app.get_classic() { classic::menu(items) } else { items };
+        let mut height = 0.0;
+        for m in &mut items {
+            // Черта — 1 px и по 6 px сверху и снизу (`--ym-spacer-size-xxs`).
+            if m.divider {
+                height += 13.0;
+            }
+            m.y = height;
+            height += 36.0;
+        }
+        app.set_menu_height(height);
         app.set_menu_below(below);
         app.set_menu_avatars(false);
         app.set_menu_items(ModelRc::from(Rc::new(VecModel::from(items))));
@@ -347,6 +400,9 @@ impl Ctx {
         match id {
             "copy-text" => return self.copy_selection(),
             "copy-image" => return self.copy_image(),
+            "wave-pin" => return self.wave_menu_action("pin"),
+            "wave-repeat" => return self.ui().global::<App>().invoke_cycle_repeat(),
+            "wave-sound" => return self.ui().global::<App>().set_eq_open(true),
             _ => {}
         }
         if let Some(action) = id.strip_prefix("playlist-card-") {
@@ -601,6 +657,7 @@ impl Ctx {
 /// Привязать колбэки контекстных меню.
 pub(super) fn bind(app: &App) {
     app.on_open_track_menu(|x, y| with_ctx(|c| c.open_track_menu(x, y)));
+    app.on_open_vibe_menu(|x, y| with_ctx(|c| c.open_vibe_menu(x, y)));
     app.on_open_current_artists(|x, y| with_ctx(|c| c.open_current_artists(x, y)));
     app.on_open_list_menu(|x, y| with_ctx(|c| c.open_list_menu(x, y)));
     app.on_row_menu(|block, i, x, y| {
