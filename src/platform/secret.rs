@@ -203,8 +203,11 @@ mod keychain {
     /// Записать файл, создав его сразу с правами владельца (0600).
     fn write_private(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
         use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?;
+        // `mode` действует только при создании файла: оставшийся с прошлого сбоя `.tmp`
+        // мог сохранить права по umask (0644) — выставляем 0600 и после открытия.
+        f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
         f.write_all(data)
     }
 
@@ -222,7 +225,9 @@ mod keychain {
             *guard = Some(read_file());
         }
         let map = guard.as_mut().expect("карта заполнена выше");
-        if map.get(name).is_some_and(|v| v == secret) {
+        // Совпадение в кэше ещё не значит, что файл на диске: его могли удалить извне
+        // (или он не записался в прошлый раз) — тогда записываем заново.
+        if map.get(name).is_some_and(|v| v == secret) && path().exists() {
             return true;
         }
         // Карту меняем только после успешной записи: иначе повтор с тем же токеном
@@ -241,14 +246,21 @@ mod keychain {
     }
 
     pub fn remove(name: &str) {
-        with_map(|m| {
-            m.remove(name);
-            if m.is_empty() {
-                let _ = std::fs::remove_file(path());
-            } else {
-                write_file(m);
-            }
-        });
+        let mut guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.is_none() {
+            *guard = Some(read_file());
+        }
+        let map = guard.as_mut().expect("карта заполнена выше");
+        let Some(old) = map.remove(name) else { return };
+        let ok = if map.is_empty() {
+            std::fs::remove_file(path()).is_ok() || !path().exists()
+        } else {
+            write_file(map)
+        };
+        if !ok {
+            // Файл не обновился — возвращаем значение в память, чтобы не врать о состоянии.
+            map.insert(name.to_string(), old);
+        }
     }
 }
 
