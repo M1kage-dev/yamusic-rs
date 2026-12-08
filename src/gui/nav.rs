@@ -199,6 +199,7 @@ impl Ctx {
                 self.navigate(Page::Grid, Some(target.to_string()), true);
             }
             "landing" => self.navigate(Page::Landing, Some(arg.to_string()), true),
+            "track" => self.play_track_card(arg),
             _ => {}
         }
     }
