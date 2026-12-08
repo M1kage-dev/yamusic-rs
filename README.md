@@ -1,200 +1,247 @@
 <div align="center">
 
-<img src="docs/logo.png" width="96" height="96" alt="">
+<img src="docs/logo.png" width="112" height="112" alt="">
 
-# Яндекс Музыка RS — сборка для macOS
+# Яндекс Музыка RS
 
-**Неофициальный клиент Яндекс Музыки на Rust и Slint. Этот форк добавляет macOS:
-родное окно, медиаклавиши, значок в строке меню и автозапуск.**
+Яндекс Музыка в одном exe на 26 МБ: тот же интерфейс, но в 13 раз меньше памяти.
 
-![macOS 11+ arm64](https://img.shields.io/badge/macOS-11%2B%20arm64-2b2b30?labelColor=1c1c1f)
-[![GPL-3.0](https://img.shields.io/badge/%D0%BB%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-GPL--3.0-2b2b30?labelColor=1c1c1f)](LICENSE)
-[![upstream](https://img.shields.io/badge/upstream-SpolzerMod%2Fyamusic--rs-2b2b30?labelColor=1c1c1f)](https://github.com/SpolzerMod/yamusic-rs)
+**Русский** · [English](README.en.md)
 
-[Что это](#что-это) · [Что добавлено](#что-добавлено-для-macos) · [Состояние](#состояние) ·
-[Установка](#установка) · [Ограничения](#ограничения) · [Сборка](#сборка-и-проверки) ·
-[English](#english)
+[![Релиз](https://img.shields.io/github/v/release/SpolzerMod/yamusic-rs?label=%D1%80%D0%B5%D0%BB%D0%B8%D0%B7&color=ffd60a&labelColor=1c1c1f)](https://github.com/SpolzerMod/yamusic-rs/releases/latest)
+[![Скачиваний](https://img.shields.io/github/downloads/SpolzerMod/yamusic-rs/total?label=%D1%81%D0%BA%D0%B0%D1%87%D0%B8%D0%B2%D0%B0%D0%BD%D0%B8%D0%B9&color=2b2b30&labelColor=1c1c1f)](https://github.com/SpolzerMod/yamusic-rs/releases)
+[![Звёзды](https://img.shields.io/github/stars/SpolzerMod/yamusic-rs?label=%D0%B7%D0%B2%D1%91%D0%B7%D0%B4&color=2b2b30&labelColor=1c1c1f)](https://github.com/SpolzerMod/yamusic-rs/stargazers)
+
+<a href="https://github.com/SpolzerMod/yamusic-rs/releases/latest/download/yamusic-rs.exe"><img height="40" alt="Скачать для Windows" src="https://img.shields.io/badge/Windows-%D1%81%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20.exe-ffd60a?style=for-the-badge&logo=windows&logoColor=white&labelColor=1c1c1f"></a>&nbsp;
+<a href="#linux"><img height="40" alt="Linux: deb, rpm, AppImage" src="https://img.shields.io/badge/Linux-deb%20%C2%B7%20rpm%20%C2%B7%20AppImage-ffd60a?style=for-the-badge&logo=linux&logoColor=white&labelColor=1c1c1f"></a>&nbsp;
+<a href="https://github.com/SpolzerMod/yamusic-rs/releases/latest/download/yamusic-rs-arm64-v8a.apk"><img height="40" alt="Скачать для Android" src="https://img.shields.io/badge/Android-%D1%81%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20.apk-ffd60a?style=for-the-badge&logo=android&logoColor=white&labelColor=1c1c1f"></a>
+
+<br><br>
+
+<img src="docs/compare.gif" width="100%" alt="Шторка: слева официальное приложение, справа Яндекс Музыка RS. Страницы альбома и исполнителя в светлой и тёмной теме">
+
+<sub>Слева официальное приложение, справа RS. Аккаунт, страница и момент одни и те же.</sub>
 
 </div>
 
-> [!NOTE]
-> Это форк [SpolzerMod/yamusic-rs](https://github.com/SpolzerMod/yamusic-rs). Основной репозиторий
-> публикует [сборки для Windows, Linux и Android](https://github.com/SpolzerMod/yamusic-rs/releases/latest).
-> Этот форк добавляет macOS и выпускает универсальный `.dmg` для Apple Silicon и Intel.
+<br>
 
-## Что это
+Официальная Яндекс Музыка для компьютера — это сайт внутри Electron: семь процессов и около 850 МБ
+памяти. RS повторяет её до пикселя, с теми же шрифтами, цветами и страницами, но написана на Rust
+и рисует окно сама. Один файл, один процесс, 64 МБ. Есть сборки для Windows, Linux и Android.
 
-Приложение рисует окно само, на процессоре: Rust, Slint и Skia, без Electron и Chromium.
-Замеры автора upstream на Windows: один процесс и около 65 МБ памяти против 850 МБ и семи
-процессов у официального клиента, 26 МБ на диске против 356 МБ. Полное описание возможностей,
-замеры и FAQ — в снимке README основного репозитория:
-[docs/upstream-readme-v1.1.2.md](docs/upstream-readme-v1.1.2.md).
+Проект неофициальный и с Яндексом не связан. Нужен ваш аккаунт Яндекса, а для полных треков — Плюс,
+как и в официальном приложении. Интерфейс на русском, английском, узбекском или казахском, тоже как
+в официальном приложении.
 
-На macOS тот же подход: программный рендерер Skia, без Metal и драйверов видеокарты.
+## Что умеет
 
-Нужен аккаунт Яндекса, для полных треков — подписка Плюс. Проект не связан с Яндексом,
-товарные знаки принадлежат их владельцам.
+Всё, к чему вы привыкли в официальном приложении: «Моя волна», коллекция, поиск, подкасты и книги,
+текст песни, эквалайзер, мини-плеер. Плюс то, чего там нет:
 
-## Что добавлено для macOS
+- классическое оформление, как в старом приложении из Microsoft Store, со своим «Радио»;
+- скачивание треков в обычные файлы с обложкой и тегами, по папкам «Исполнитель/Альбом»;
+- режим «Лёгкий» без анимаций;
+- статус «Слушает …» в Discord.
 
-| | |
-| --- | --- |
-| Окно | Системная рамка, прозрачный заголовок, контент заходит под него, родной «светофор». Свои кнопки окна на macOS не рисуются, кнопка мини-плеера остаётся |
-| Токен | Файл `secrets.json` рядом с настройками, права `0600`. Связку ключей не используем: её ACL привязан к сборке и спрашивал доступ после каждого обновления |
-| Медиа | Медиаклавиши, AirPods и «Исполняется» в Пункте управления — `MPRemoteCommandCenter` и `MPNowPlayingInfoCenter`, с обложкой |
-| Тема | «Как в системе» переключается на ходу: winit присылает `ThemeChanged`, опрос не нужен |
-| Автозапуск | LaunchAgent `~/Library/LaunchAgents/ru.devcv.yamusic-rs.plist`; запускается бандл через `open -a`, а не файл внутри `Contents/MacOS` |
-| Трей | Значок в строке меню (`NSStatusItem` на objc2, системный символ): показать/скрыть окно, играть/пауза, соседние треки, выход |
-| Обновления | Приложение само скачивает `.dmg` из релиза, сверяет SHA-256, проверяет подпись и подменяет `.app` после выхода. История — в [CHANGELOG.md](CHANGELOG.md) |
-| Диалоги | Выбор картинки и папки через `osascript`, буфер обмена через `arboard` |
-| Мелочи | Ссылки открываются только по `https://`, память возвращается системе через `malloc_zone_pressure_relief`, мини-плеер встаёт по видимой области экрана — без строки меню и Dock |
+<img src="docs/lyrics.gif" width="100%" alt="Полноэкранный плеер RS: обложка слева, справа текст песни прокручивается вместе с треком">
 
-## Состояние
+## Сколько весит
 
-Проверено на macOS 27.2.1, Apple Silicon:
+| Windows | Официальное | RS |
+| :--- | ---: | ---: |
+| Память | 852 МБ | **64 МБ** |
+| Процессы | 7 | **1** |
+| Размер на диске | 356 МБ | **26 МБ** |
+| Процессор | 2,9% | **0,4%** |
 
-- сборка и запуск `.app`: окно с «светофором», страницы, шрифты с music.yandex.ru, экран входа с кодом устройства;
-- `cargo test` и `clippy --all-targets -- -D warnings`;
-- `plutil -lint` и `codesign --verify --deep --strict` для бандла;
-- запись, чтение и удаление секрета в файле с правами `0600` (тест `roundtrip_through_file`).
+| Android | Официальное | RS |
+| :--- | ---: | ---: |
+| Размер APK | 59 МБ | **12,5 МБ** |
+| Память | ~235 МБ | **~100 МБ** |
+| Процессор в фоне | 15–26% | **2%** |
 
-Вживую ещё не проверено — нужен вход в аккаунт и играющий трек: сохранение токена из интерфейса,
-медиаклавиши и Пункт управления, скрытие «светофора» в мини-плеере, автозапуск после перезагрузки.
-Срез Intel собирается в CI; на физическом Mac с Intel приложение не проверяли.
+<details>
+<summary><b>Как мерили</b></summary>
+
+<br>
+
+<img src="docs/live.gif" width="100%" alt="Графики памяти и процессора за 50 секунд. Официальное приложение держится около 800–850 МБ, RS — около 60 МБ. Процессор в среднем 2,9% против 0,4%">
+
+Оба приложения по очереди проходят один сценарий, клики идут по таймеру: запуск, на 10-й секунде
+«Для вас и Тренды» с прокруткой, на 24-й включается трек, на 32-й полноэкранный плеер с текстом.
+Каждые полсекунды снимаются Private Bytes и процессорное время всех процессов приложения, память
+в таблице — в конце сценария. Размер — папка установленного оригинала против одного `yamusic-rs.exe`.
+
+Windows 11, Core i3-13100, 2560×1440 с масштабом 125%, окно 1280×800. Android — эмулятор
+с Android 15, музыка играет в фоне. На вашем железе цифры будут другими, но разница того же порядка.
+
+</details>
 
 ## Установка
 
-Готовый `.dmg` — в [релизах](https://github.com/M1kage-dev/yamusic-rs/releases/latest)
-(универсальный: Apple Silicon и Intel, SHA-256 в описании релиза).
-Если вы установили наш `.exe` или пакет Linux версии 1.0.7 либо раньше, один раз вручную
-установите [версию из основного репозитория](https://github.com/SpolzerMod/yamusic-rs/releases/latest):
-старый клиент ищет обновления в этом форке и сам на другой репозиторий не переключится.
+### Windows
 
-Сборка на macOS из исходников:
+1. Скачайте [`yamusic-rs.exe`](https://github.com/SpolzerMod/yamusic-rs/releases/latest/download/yamusic-rs.exe)
+   и положите в любую папку. Установщика нет, всё в одном файле.
+2. Запустите. Приложение покажет код: введите его на [ya.ru/device](https://ya.ru/device)
+   с компьютера или телефона.
+
+У exe нет цифровой подписи, поэтому SmartScreen при первом запуске может сказать «Windows защитила
+ваш компьютер». Нажмите «Подробнее» и «Выполнить в любом случае». Exe собирается на GitHub Actions
+из исходников, как это проверить — [в вопросах](#как-проверить-что-exe-собран-из-этих-исходников).
+
+<details>
+<summary><b>Обновление и удаление</b></summary>
+
+<br>
+
+Приложение само проверяет новые версии. Кнопка «Обновить» скачивает новый exe, сверяет SHA-256
+с релизом и перезапускается. Если папка закрыта для записи (например, `Program Files`), откроется
+страница релиза, и файл можно заменить руками.
+
+Чтобы удалить: выключите автозапуск в настройках, если включали, удалите `yamusic-rs.exe` и папку
+`%APPDATA%\yamusic-rs` с настройками и кэшем. Скачанные треки лежат в `Музыка\Яндекс Музыка`.
+
+</details>
+
+### Linux
+
+| Система | Файл | Установка |
+| :--- | :--- | :--- |
+| Debian, Ubuntu, Mint | `yamusic-rs_<версия>-1_amd64.deb` | `sudo apt install ./yamusic-rs_*.deb` |
+| Fedora, openSUSE | `yamusic-rs-<версия>-1.x86_64.rpm` | `sudo dnf install ./yamusic-rs-*.rpm` |
+| Arch | [`PKGBUILD`](packaging/aur/PKGBUILD) | `makepkg -si` |
+| Любая другая | [`yamusic-rs-x86_64.AppImage`](https://github.com/SpolzerMod/yamusic-rs/releases/latest/download/yamusic-rs-x86_64.AppImage) | `chmod +x` и запустить |
+
+Для ARM (Raspberry Pi 4/5, Asahi Linux) — те же файлы с `arm64` или `aarch64` в имени. В меню
+приложение называется «Яндекс Музыка RS», вход так же по коду.
+
+<details>
+<summary><b>AppImage не запускается, обновление, удаление</b></summary>
+
+<br>
+
+Если AppImage пишет `Cannot mount AppImage`, поставьте `fuse3` или запускайте так:
+`APPIMAGE_EXTRACT_AND_RUN=1 ./yamusic-rs-x86_64.AppImage`.
+
+О новой версии приложение сообщит само, пакет ставится поверх старого той же командой.
+Удаляется через `apt remove` или `dnf remove`. Настройки лежат в `~/.config/yamusic-rs`,
+кэш в `~/.cache/yamusic-rs`, токен — в связке ключей под именем «Яндекс Музыка RS».
+
+</details>
+
+### Android
+
+Скачайте [`yamusic-rs-arm64-v8a.apk`](https://github.com/SpolzerMod/yamusic-rs/releases/latest/download/yamusic-rs-arm64-v8a.apk)
+на телефон, разрешите установку из браузера или файлового менеджера и войдите по коду на
+[ya.ru/device](https://ya.ru/device). Музыка играет в фоне и управляется из шторки. Новую версию
+приложение предложит в профиле, APK ставится поверх с сохранением входа и настроек.
+
+## Где работает
+
+| Система | |
+| :--- | :--- |
+| **Windows 11** x64 | Основная, проверяется каждая версия. |
+| **Windows 10** x64 | Работает, регулярно не проверяется. Углы окна прямые. |
+| **Linux** x86_64 и ARM64 | glibc 2.35+: Ubuntu 22.04+, Debian 12+, Mint 21+, Fedora, openSUSE, Arch. Wayland и X11. |
+| **Android** 8+ | 64-битный ARM. |
+| Аврора ОС | Неофициальная сборка от [danilvoe](https://github.com/danilvoe/yamusic-rs/releases), мы её не проверяем. |
+| Windows на ARM | Должна работать через эмуляцию x64, не проверялась. |
+| Windows 7 и 8.1 | Не поддерживается: текущий Rust под них не собирает. |
+| macOS | Не планируется. |
+
+Шрифты и иконки RS берёт из установленного официального приложения, а если его нет — один раз
+скачивает с music.yandex.ru.
+
+## Вопросы
+
+#### Это безопасно? Куда уходит мой токен?
+
+Пароль приложение не видит: вход идёт по коду через ya.ru/device. Токен хранится зашифрованным
+(DPAPI на Windows, связка ключей на Linux) и уходит только на `yandex.ru` и `yandex.net`. Ещё
+приложение ходит на GitHub за обновлениями и в Discord на этом же компьютере, если включён статус.
+Телеметрии нет. Подробности и как отозвать токен — в [SECURITY.md](SECURITY.md#как-устроена-защита).
+
+#### Как проверить, что exe собран из этих исходников?
+
+Релизы собирает GitHub Actions из кода тега, руками ничего не загружается. Хеши файлов напечатаны
+в логе сборки (шаг «SHA-256») и совпадают с хешами в релизе. Сборка воспроизводимая: exe, бинарник
+и `.deb` из одного кода получаются побайтно одинаковыми, так что можно сделать форк с именем
+`yamusic-rs`, собрать тот же тег и сравнить. Хеш скачанного файла:
+
+```powershell
+Get-FileHash .\yamusic-rs.exe -Algorithm SHA256
+```
+
+#### Почему так мало памяти?
+
+Оригинал — это сайт в Chromium с отдельными процессами под окно, страницу, видеокарту и звук.
+RS — обычная программа: интерфейс на [Slint](https://slint.dev), рисует его [Skia](https://skia.org)
+на процессоре. Видеокарта сделала бы прокрутку чуть дешевле, но один драйвер забирает 100–150 МБ.
+
+#### Как включить классическое оформление?
+
+«Настройки → Интерфейс → Классический». Вход, коллекция и настройки у обоих оформлений общие.
+
+#### Можно запускать сразу в трее?
+
+Да, `yamusic-rs.exe --tray`. Второй запуск не открывает вторую копию, а показывает уже открытое окно.
+
+#### Что-то сломалось
+
+Лог лежит в `%APPDATA%\yamusic-rs\log.txt`, на Linux в `~/.config/yamusic-rs/log.txt`. API Яндекса
+неофициальный и иногда меняется. Откройте [issue](https://github.com/SpolzerMod/yamusic-rs/issues/new/choose),
+форма подскажет, что приложить. Просто вопрос — в [обсуждения](https://github.com/SpolzerMod/yamusic-rs/discussions/categories/q-a).
+
+## Как помочь
+
+Нашли ошибку или расхождение с оригиналом — откройте [issue](https://github.com/SpolzerMod/yamusic-rs/issues/new/choose).
+Если дело в безопасности токена или обновлений, пишите не в issue, а через
+[Report a vulnerability](https://github.com/SpolzerMod/yamusic-rs/security/advisories/new).
+
+Хотите прислать код — всё про сборку и pull request в [CONTRIBUTING.md](CONTRIBUTING.md), задачи
+попроще помечены [good first issue](https://github.com/SpolzerMod/yamusic-rs/labels/good%20first%20issue).
+
+RS бесплатный и без рекламы. Если пригодился, можно поддержать через
+[CloudTips](https://pay.cloudtips.ru/p/befb620d) или просто поставить звезду.
+
+<a href="https://star-history.com/#SpolzerMod/yamusic-rs&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=SpolzerMod/yamusic-rs&type=Date&theme=dark">
+    <img alt="График звёзд проекта по датам" src="https://api.star-history.com/svg?repos=SpolzerMod/yamusic-rs&type=Date" width="100%">
+  </picture>
+</a>
+
+## Разработка
 
 ```bash
-git clone https://github.com/M1kage-dev/yamusic-rs
+git clone https://github.com/SpolzerMod/yamusic-rs
 cd yamusic-rs
-cargo build --release
-tools/macos-app.sh
-open "target/macos/Яндекс Музыка RS.app"
+cargo run-fast
 ```
 
-`tools/macos-app.sh` собирает бандл: `Info.plist`, значок из `icons/app.svg`, ad-hoc подпись.
-Бандл можно перенести в `/Applications` — автозапуск найдёт его по новому пути.
+Нужен Rust 1.95+, на Windows ещё Build Tools с C++, на Linux компилятор C и заголовки библиотек.
+Подробно — в [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Первый запуск: macOS спросит про сеть (Tiny Shield или системный фаервол), затем приложение
-скачает шрифты и иконки с music.yandex.ru. Вход по коду: приложение показывает код, вы вводите его
-на [ya.ru/device](https://ya.ru/device) в любом браузере.
+- `crates/core` — ядро без интерфейса: API Яндекса, плеер, звук, кэш и настройки;
+- `src/` и `ui/` — окно для Windows и Linux;
+- `android/` — оболочка для Android.
 
-Если бандл скачан из интернета, а не собран локально, macOS повесит на него карантин:
+Интерфейс не рисовали на глаз: цвета и размеры сняты из CSS оригинала скриптами в `tools/`, новые
+экраны сверяются с ним попиксельно. Как устроен код — в [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-```bash
-xattr -dr com.apple.quarantine "/Applications/Яндекс Музыка RS.app"
-```
+### Участники
 
-То же самое делает «Системные настройки → Конфиденциальность и безопасность → Всё равно открыть».
+<a href="https://github.com/SpolzerMod/yamusic-rs/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=SpolzerMod/yamusic-rs" alt="Участники проекта">
+</a>
 
-### Где что лежит
+## Лицензия
 
-| Что | Путь |
-| --- | --- |
-| Настройки | `~/Library/Application Support/yamusic-rs/config.json` |
-| Шрифты и иконки из веб-версии | `~/Library/Caches/yamusic-rs/assets` |
-| Скачанные треки | `~/Music/Яндекс Музыка` (меняется в настройках) |
-| Токен | `~/Library/Application Support/yamusic-rs/secrets.json` (права `0600`) |
-| Автозапуск | `~/Library/LaunchAgents/ru.devcv.yamusic-rs.plist` |
-| Журнал | `~/Library/Application Support/yamusic-rs/log.txt` |
+Код под [GNU GPL 3.0](LICENSE): его можно использовать, менять и раздавать, но изменённая версия
+должна выходить под той же лицензией и с исходниками. Copyright © 2026 Spolzer.
 
-## Ограничения
-
-- **Закрытие окна закрывает приложение**: значок в строке меню даёт быстрый доступ к окну
-  и плееру, но окно в трей не прячется.
-- **Только русский интерфейс**: словари en/uz/kk лежат в официальном клиенте, которого для macOS
-  нет. В веб-версии их тоже нет — проверено: 80 начальных чанков, только использования ключей,
-  без самих словарей.
-- **Подпись не от Apple**: сборка подписана ad-hoc и не нотаризована. Скачанный `.dmg` требует
-  «Всё равно открыть» один раз; на обновления это не влияет — их ставит само приложение.
-- **Intel** не проверялся.
-
-## Сборка и проверки
-
-Нужны Xcode Command Line Tools (`xcode-select --install`) и Rust 1.92+.
-
-```bash
-cargo build --release            # бинарь под текущую архитектуру
-cargo test --locked             # сетевые и системные smoke-тесты помечены ignored
-cargo clippy --all-targets -- -D warnings
-tools/macos-app.sh --skip-build  # бандл из готового бинаря
-tools/macos-app.sh --universal --dmg  # arm64 + x86_64 одним бинарём и .dmg
-```
-
-GitHub Actions запускает тесты и Clippy на Windows и Linux x86-64, не упаковывая приложения.
-По тегу `v*` релиз зависит только от проверки и сборки macOS; в него попадает один `.dmg` с SHA-256.
-
-`cargo fmt` не включён: стиль upstream шире стандартного, массовый реформат сломал бы слияния
-с основным репозиторием.
-
-## Связь с основным репозиторием
-
-```bash
-git remote add upstream https://github.com/SpolzerMod/yamusic-rs
-git fetch upstream && git merge upstream/main
-```
-
-Мерж, а не ребейз: история остаётся общей с upstream. Платформенный слой macOS лежит в отдельных
-файлах (`src/sys/macos.rs`, `src/sys/unix.rs`, `src/nowplaying.rs`, `tools/macos-app.sh`), общие
-файлы правятся маленькими `cfg`-блоками — поэтому конфликтов мало. `README.md` в форке свой:
-при конфликте остаётся наша версия.
-
-## Версии
-
-Номер — своя линия, база апстрима — в метаданных: `X.Y.Z+upstream.A.B.C`.
-
-| Версия | Что внутри |
-| --- | --- |
-| `1.1.2` | первый релиз порта (до введения схемы) |
-| `1.0.1+upstream.1.1.2` | первая сборка по схеме: наша линия 1.0.1, внутри апстрим 1.1.2 |
-| `1.0.2+upstream.1.1.2` | наше исправление на той же базе |
-| `1.1.0+upstream.1.2.0` | вобрали апстрим 1.2.0 и добавили своё |
-
-Что изменилось в каждой версии — [CHANGELOG.md](CHANGELOG.md); его раздел для тега становится
-описанием релиза, без раздела релиз не собирается.
-
-Порядок сравнивается только по первой тройке (`src/update.rs`): хвост `+upstream.A.B.C` —
-метаданные, они говорят, какой апстрим внутри, и на обновления не влияют. Поэтому каждый
-релиз поднимает сам номер. В Finder и «О программе» macOS показывает `1.0.1`: CFBundle
-требует только цифры и точки, полная строка живёт в `Cargo.toml` и в описании релиза.
-
-Первая сборка по схеме численно меньше уже выпущенной `1.1.2`, поэтому её ставят вручную
-один раз: тоста «Доступна версия» не будет. Со следующей (`1.0.2`) всё работает как обычно.
-
-## Лицензия и благодарности
-
-GPL-3.0, как и upstream: изменённая версия распространяется под той же лицензией и с исходным
-кодом. Автор исходного проекта — [Spolzer](https://github.com/SpolzerMod). Шестерёнка в логотипе —
-логотип Rust от Rust Foundation (CC-BY 4.0). Схема медиаклавиш повторяет порт из
-[PR #11](https://github.com/SpolzerMod/yamusic-rs/pull/11) (jkolobok).
-
-## English
-
-Fork of [SpolzerMod/yamusic-rs](https://github.com/SpolzerMod/yamusic-rs) that adds macOS.
-The same Rust + Slint + Skia client: native window frame, menu bar item, media keys and Now Playing,
-live system theme, LaunchAgent autostart. This fork publishes only the universal macOS DMG.
-For Windows, Linux and Android, use [upstream releases](https://github.com/SpolzerMod/yamusic-rs/releases/latest).
-Users of older Windows or Linux builds from this fork must switch to upstream manually.
-
-```bash
-git clone https://github.com/M1kage-dev/yamusic-rs
-cd yamusic-rs
-cargo build --release && tools/macos-app.sh
-open "target/macos/Яндекс Музыка RS.app"
-```
-
-Verified on macOS 27.2.1 (Apple Silicon): the `.app` builds and launches, pages load, web fonts
-download, device-code login screen, `cargo test`, `clippy -D warnings`, token-file roundtrip.
-Not verified yet: login from the UI, media keys on a playing track, autostart after reboot.
-Russian UI only, ad-hoc signature, not tested on an Intel Mac. Updates are installed by the app
-itself: it downloads the `.dmg`, verifies SHA-256 and replaces the bundle after quitting. The
-Yandex token lives in `secrets.json` with `0600` permissions (the Keychain was asking for access
-after every build). Requires Xcode Command Line Tools and Rust 1.92+. GPL-3.0.
+Шестерёнка в логотипе — логотип Rust от Rust Foundation, лицензия
+[CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/). Шрифты, иконки и словари Яндекса в репозиторий
+не входят: RS берёт их с вашего компьютера или с music.yandex.ru.

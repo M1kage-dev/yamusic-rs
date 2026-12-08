@@ -17,8 +17,8 @@ cd "$(dirname "$0")/.."
 APP_NAME="Яндекс Музыка RS"
 # Bundle id берём из кода: метка LaunchAgent и Info.plist обязаны совпадать, а копия
 # в скрипте рано или поздно разъедется.
-BUNDLE_ID=$(grep -m1 'const BUNDLE_ID' src/sys/macos.rs | cut -d'"' -f2)
-[ -n "$BUNDLE_ID" ] || { echo "не нашёл BUNDLE_ID в src/sys/macos.rs" >&2; exit 1; }
+BUNDLE_ID=$(grep -m1 'const BUNDLE_ID' src/platform/sys/macos.rs | cut -d'"' -f2)
+[ -n "$BUNDLE_ID" ] || { echo "не нашёл BUNDLE_ID в src/platform/sys/macos.rs" >&2; exit 1; }
 EXE="yamusic-rs"
 VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
 # CFBundleShortVersionString по требованиям Apple — только цифры и точки: из «2.0.0+upstream.1.1.2»
