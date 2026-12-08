@@ -555,6 +555,7 @@ pub(super) fn set_icons(ui: &AppWindow, sprite: &Sprite) {
     icons.set_m_dislike(get("dislike_xxs"));
     icons.set_m_disliked(get("disliked_xxs"));
     icons.set_m_add_playlist(get("addToPlaylist_xxs"));
+    icons.set_m_add(get("add_xxs"));
     icons.set_m_lyrics(get("lyrics_xxs"));
     icons.set_m_queue(get("playQueue_xxs"));
     icons.set_m_share(get("share_xxs"));

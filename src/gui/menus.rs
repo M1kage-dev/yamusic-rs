@@ -564,6 +564,38 @@ impl Ctx {
             net.add_to_playlist(&pl, l.tracks.clone(), l.title.clone());
         }
     }
+
+    /// «Создать плейлист» в подменю: новый плейлист с треком или всем списком и сразу ввод названия (#302).
+    fn menu_new_playlist(self: &Rc<Self>) {
+        let Some(net) = self.st.borrow().net.clone() else { return };
+        let track = self.st.borrow().menu.track.clone();
+        let tracks = match track {
+            Some(t) => vec![t],
+            None => match self.list().as_deref() {
+                Some(Data::List(l)) => l.tracks.clone(),
+                _ => return,
+            },
+        };
+        let title = crate::i18n::tr("Новый плейлист");
+        std::thread::spawn(move || {
+            let res = net.api.create_playlist(&net.uid, &title).and_then(|pl| net.api.add_to_playlist(&net.uid, &pl.kind, &tracks).map(|()| pl));
+            match res {
+                Ok(pl) => {
+                    net.refresh("playlists");
+                    net.refresh("collection");
+                    let key = target::playlist(&pl.uid, &pl.kind);
+                    let _ = slint::invoke_from_event_loop(move || {
+                        with_ctx(|c| {
+                            c.ui().global::<App>().set_fullscreen(false);
+                            c.st.borrow_mut().list.rename_key = Some(key.clone());
+                            c.navigate(Page::List, Some(key), true);
+                        })
+                    });
+                }
+                Err(e) => net.say(format!("{}: {e}", crate::i18n::tr("Не удалось создать плейлист"))),
+            }
+        });
+    }
 }
 
 /// Привязать колбэки контекстных меню.
@@ -582,6 +614,7 @@ pub(super) fn bind(app: &App) {
     app.on_image_menu(|image| with_ctx(|c| c.open_copy_menu(Some(image))));
     app.on_menu_action(|id| with_ctx(|c| c.menu_action(&id)));
     app.on_menu_playlist(|i| with_ctx(|c| c.menu_playlist(i.max(0) as usize)));
+    app.on_menu_new_playlist(|| with_ctx(|c| c.menu_new_playlist()));
 }
 
 #[cfg(test)]

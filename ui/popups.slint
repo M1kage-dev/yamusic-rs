@@ -205,7 +205,7 @@ export component TrackMenu inherits Rectangle {
     }
 
     if App.submenu-open >= 0: Rectangle {
-        property <int> n: share ? 2 : artists ? App.menu-artists.length : App.menu-playlists.length;
+        property <int> n: share ? 2 : artists ? App.menu-artists.length : App.menu-playlists.length + 1;
         property <length> sh: min(n * 36px + 16px, 360px);
         x: box.x + w + 248px > root.width ? box.x - 248px : box.x + w - 4px;
         y: max(8px, min(box.y + 8px + App.submenu-open * 36px - 8px, root.height - sh - 8px));
@@ -261,9 +261,21 @@ export component TrackMenu inherits Rectangle {
             y: 8px;
             width: parent.width - 16px;
             height: parent.height - 16px;
-            content-height: App.menu-playlists.length * 36px;
+            content-height: (App.menu-playlists.length + 1) * 36px;
+            MenuRow {
+                y: 0;
+                width: parent.width;
+                text: T.t("Создать плейлист");
+                icon: Icons.m-add;
+                themed: App.menu-themed;
+                clicked => {
+                    App.menu-open = false;
+                    App.submenu-open = -1;
+                    App.menu-new-playlist();
+                }
+            }
             for p[i] in App.menu-playlists: MenuRow {
-                y: i * 36px;
+                y: (i + 1) * 36px;
                 width: parent.width;
                 text: p;
                 has-icon: false;
