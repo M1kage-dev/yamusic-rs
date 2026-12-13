@@ -57,6 +57,8 @@ mod resources {
         let minor = std::env::var("CARGO_PKG_VERSION_MINOR").unwrap_or_default();
         let patch = std::env::var("CARGO_PKG_VERSION_PATCH").unwrap_or_default();
         let num = format!("{major},{minor},{patch},0");
+        // В строках ресурса — только числа и точки: `+upstream.A.B.C` там недопустим.
+        let human = format!("{major}.{minor}.{patch}");
         format!(
             r#"1 VERSIONINFO
 FILEVERSION {num}
@@ -70,8 +72,8 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "{APP_NAME}"
       VALUE "ProductName", "{APP_NAME}"
-      VALUE "FileVersion", "{version}"
-      VALUE "ProductVersion", "{version}"
+      VALUE "FileVersion", "{human}"
+      VALUE "ProductVersion", "{human}"
       VALUE "InternalName", "{exe}"
       VALUE "OriginalFilename", "{exe}.exe"
     END
