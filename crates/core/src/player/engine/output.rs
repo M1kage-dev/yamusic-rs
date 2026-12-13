@@ -61,9 +61,9 @@ fn open_output() -> Result<Output, rodio::StreamError> {
     Output::open(&dev)
 }
 
-#[cfg(windows)]
+#[cfg(not(target_os = "linux"))]
 pub(super) const NO_OUTPUT: &str = "Не найдено аудиоустройство";
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 pub(super) const NO_OUTPUT: &str = "Не открылся звуковой выход по умолчанию. Для PipeWire нужен pipewire-alsa";
 
 /// Сколько позиция может стоять на месте у играющего скачанного трека.

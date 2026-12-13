@@ -153,8 +153,9 @@ pub fn minimize(w: &slint::Window) {
 
 /// Несколько аудиофайлов за один выбор: AppleScript отдаёт их через `as text` и переводы строк.
 pub fn pick_audio(_: &slint::Window, title: &str) -> Vec<String> {
+    // `public.audio` — mp3, flac, wav, m4a, aac, ogg: тот же набор, что фильтруют Linux и Windows.
     let script = r#"on run argv
-  set chosen to choose file with prompt (item 1 of argv) with multiple selections allowed
+  set chosen to choose file with prompt (item 1 of argv) of type {"public.audio"} with multiple selections allowed
   set out to ""
   repeat with f in chosen
     set out to out & POSIX path of f & linefeed

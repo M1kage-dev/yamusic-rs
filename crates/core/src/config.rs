@@ -286,11 +286,17 @@ impl Config {
         // Токен не прочитался (связка ключей заперта) — запись о нём не трогаем, иначе после
         // разблокировки входить придётся заново. Стирают её только forget_token и forget_refresh.
         let sec = secrets();
+        // Отказ `seal` не должен затирать уже сохранённую запись: иначе токен пропадёт из
+        // файла и после следующего запуска придётся входить заново.
         if let Some(t) = &self.token {
-            disk.token_sealed = (sec.seal)("token", t);
+            if let Some(sealed) = (sec.seal)("token", t) {
+                disk.token_sealed = Some(sealed);
+            }
         }
         if let Some(t) = &self.refresh_token {
-            disk.refresh_sealed = (sec.seal)("refresh", t);
+            if let Some(sealed) = (sec.seal)("refresh", t) {
+                disk.refresh_sealed = Some(sealed);
+            }
         }
         // Спрятать некуда (Linux без связки ключей, Android) — открытым текстом, в файле только
         // для владельца. На macOS отказ файла секретов не повод писать токен в config.json:

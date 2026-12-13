@@ -32,7 +32,8 @@ export component ClassicBigPlayer inherits Rectangle {
     }
 
     Rectangle {
-        x: 0;
+        // На macOS в обычном окне слева сверху системный «светофор»; в полноэкранном его нет.
+        x: App.mac && !App.fullscreen ? 80px : 0px;
         y: 0;
         width: 48px;
         height: 32px;
@@ -44,7 +45,7 @@ export component ClassicBigPlayer inherits Rectangle {
         }
     }
     ClassicLabel {
-        x: 60px;
+        x: (App.mac && !App.fullscreen ? 80px : 0px) + 60px;
         y: 0;
         height: 32px;
         text: App.app-name;

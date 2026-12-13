@@ -21,7 +21,13 @@ rm -rf "$2.old"
 if ! mv "$2" "$2.old"; then open "$2" 2>/dev/null; exit 1; fi
 if ! cp -R "$3" "$2"; then rm -rf "$2"; mv "$2.old" "$2"; open "$2" 2>/dev/null; exit 1; fi
 xattr -dr com.apple.quarantine "$2" 2>/dev/null
-open "$2" 2>/dev/null
+if ! open "$2" 2>/dev/null; then
+  # Новая копия не запустилась: возвращаем прежний бандл, иначе останется нерабочее приложение.
+  rm -rf "$2"
+  mv "$2.old" "$2"
+  open "$2" 2>/dev/null
+  exit 1
+fi
 sleep "${5:-3}"
 rm -rf "$2.old"
 rm -rf "$4"
@@ -221,6 +227,17 @@ mod tests {
     }
 
     /// Скрипт замены — самая опасная часть: проверяем её на настоящих папках.
+    /// `open` подменяем фейком: в тесте бандл — обычная папка, настоящий `open` на ней падает.
+    fn fake_open(dir: &std::path::Path, ok: bool) -> std::path::PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let bin = dir.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let path = bin.join("open");
+        std::fs::write(&path, if ok { "#!/bin/sh\nexit 0\n" } else { "#!/bin/sh\nexit 1\n" }).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        bin
+    }
+
     #[test]
     fn swap_script_replaces_the_bundle() {
         let dir = Dir::new("swap");
@@ -237,6 +254,7 @@ mod tests {
         std::fs::write(new.join("version.txt"), "new").unwrap();
 
         // 999999 — заведомо несуществующий pid: ждать нечего.
+        let bin = fake_open(&dir.0, true);
         let ok = Command::new("/bin/sh")
             .arg("-c")
             .arg(SWAP)
@@ -246,12 +264,45 @@ mod tests {
             .arg(&new)
             .arg(&tmp)
             .arg("0")
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
             .status()
             .unwrap();
         assert!(ok.success());
         assert_eq!(std::fs::read_to_string(old.join("version.txt")).unwrap(), "new");
         assert!(!apps.join("App.app.old").exists(), "старый бандл убирается");
         assert!(!tmp.exists(), "временная папка убирается");
+    }
+
+    /// Если новая копия не запустилась, прежний бандл возвращается на место.
+    #[test]
+    fn swap_rolls_back_when_the_new_bundle_does_not_launch() {
+        let dir = Dir::new("swap-fail");
+        let apps = dir.0.join("Applications");
+        let tmp = dir.0.join("tmp");
+        std::fs::create_dir_all(&apps).unwrap();
+        std::fs::create_dir_all(&tmp).unwrap();
+        let old = apps.join("App.app");
+        let new = tmp.join("new.app");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::write(old.join("version.txt"), "old").unwrap();
+        std::fs::write(new.join("version.txt"), "new").unwrap();
+
+        let bin = fake_open(&dir.0, false);
+        let ok = Command::new("/bin/sh")
+            .arg("-c")
+            .arg(SWAP)
+            .arg("swap-fail")
+            .arg("999999")
+            .arg(&old)
+            .arg(&new)
+            .arg(&tmp)
+            .arg("0")
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .status()
+            .unwrap();
+        assert!(!ok.success(), "скрипт сообщает о неудаче");
+        assert_eq!(std::fs::read_to_string(old.join("version.txt")).unwrap(), "old", "прежний бандл вернулся");
     }
 
     #[test]

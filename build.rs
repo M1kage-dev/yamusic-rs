@@ -50,10 +50,13 @@ mod resources {
     }
 
     fn version_info() -> String {
-        let version = std::env::var("CARGO_PKG_VERSION").unwrap();
         let exe = std::env::var("CARGO_PKG_NAME").unwrap();
-        let nums: Vec<&str> = version.split(['.', '-']).take(3).collect();
-        let num = format!("{},0", nums.join(","));
+        // Карго отдаёт части версии числами: `1.0.14+upstream.1.2.1` дал бы «14+upstream»
+        // и битый файл ресурсов.
+        let major = std::env::var("CARGO_PKG_VERSION_MAJOR").unwrap_or_default();
+        let minor = std::env::var("CARGO_PKG_VERSION_MINOR").unwrap_or_default();
+        let patch = std::env::var("CARGO_PKG_VERSION_PATCH").unwrap_or_default();
+        let num = format!("{major},{minor},{patch},0");
         format!(
             r#"1 VERSIONINFO
 FILEVERSION {num}

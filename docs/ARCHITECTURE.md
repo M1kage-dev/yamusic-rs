@@ -2,11 +2,25 @@
 
 Три крейта:
 
-- **`yamusic-rs`** (корень, `src/`) — десктоп для Windows и Linux: окно на Slint и всё, что связано с системой.
+- **`yamusic-rs`** (корень, `src/`) — десктоп для Windows, Linux и macOS: окно на Slint, GUI
+  в `src/gui/`, системный слой в `src/platform/`.
 - **`yamusic-core`** (`crates/core/`) — всё, что не знает про окна: API Яндекса, звук, плеер, кэш и настройки. Его же подключает Android.
 - **`android/`** — клиент для Android. Ядро подключает по пути, но в воркспейс не входит: у него свои профили сборки (`opt-level = "s"`), а `cargo test` на десктопе не должен тянуть `jni`.
 
 Ядро не зависит от Slint. Если код что-то считает, а не рисует, ему место в ядре, и там его можно покрыть тестами.
+
+## Платформенный слой
+
+`src/platform/mod.rs` выбирает файл по системе:
+
+- `sys/windows.rs`, `sys/linux.rs`, `sys/macos.rs` — окно, диалоги, буфер, пути настроек, один
+  экземпляр приложения (последний файл — из этого форка, вместе с `sys/unix.rs`);
+- `secret.rs` — хранение токена: DPAPI на Windows, связка ключей на Linux, файл `secrets.json`
+  с правами `0600` на macOS;
+- `update.rs` (Windows, установка exe) и `update_macos.rs` (macOS, установка из `.dmg`).
+
+Медиаинтеграции: `smtc.rs` на Windows, `mpris.rs` на Linux, `nowplaying.rs` на macOS; значок
+в строке меню macOS — `tray_macos.rs`.
 
 ## Ядро: `crates/core/src`
 

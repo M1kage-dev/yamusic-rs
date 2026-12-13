@@ -69,6 +69,8 @@ fn parse_version(s: &str) -> Option<(u32, u32, u32)> {
 
 /// «1.0.2+upstream.1.1.2» → («1.0.2», Some(«1.1.2»)): в UI номер сборки и база апстрима отдельно.
 pub fn split_version(version: &str) -> (&str, Option<&str>) {
+    // Пробелы и префикс `v` приходят из тега или конфига, в интерфейсе они не нужны.
+    let version = version.trim().trim_start_matches('v');
     match version.split_once('+') {
         Some((base, rest)) => (base, rest.strip_prefix("upstream.")),
         None => (version, None),
@@ -190,6 +192,15 @@ mod tests {
         assert_eq!(parse_version("v1.0.9+upstream.1.1.7"), Some((1, 0, 9)));
         assert!(parse_version("1.0.14+upstream.1.2.1") > parse_version("1.0.13+upstream.1.1.11"));
         assert_eq!(split_version("1.0.14+upstream.1.2.1"), ("1.0.14", Some("1.2.1")));
+    }
+
+    /// В интерфейсе — только номер сборки, база апстрима отдельно.
+    #[test]
+    fn version_for_ui() {
+        assert_eq!(split_version("1.0.1+upstream.1.1.2"), ("1.0.1", Some("1.1.2")));
+        assert_eq!(split_version("v2.0.0"), ("2.0.0", None));
+        assert_eq!(split_version(" 1.0.14+upstream.1.2.1 "), ("1.0.14", Some("1.2.1")));
+        assert_eq!(split_version("1.1.2+other.3"), ("1.1.2", None));
     }
 
     #[test]

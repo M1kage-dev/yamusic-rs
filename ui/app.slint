@@ -250,7 +250,8 @@ export component AppWindow inherits Window {
     }
     if App.classic: ClassicSearchBar {
         x: classic-pane;
-        y: 32px;
+        // На macOS полоса заголовка выше: под системным «светофором» поиск иначе наезжает на него.
+        y: top;
         width: parent.width - self.x;
         over: classic-over && !App.fullscreen && !App.suggest-open;
     }
@@ -501,13 +502,15 @@ export component AppWindow inherits Window {
         if !App.mac: CaptionButton { kind: 2; over: classic-over; clicked => { App.close(); } }
     }
 
-    if !App.maximized: ResizeEdge { dir: 0; x: 8px; y: 0; width: parent.width - 16px - 4 * 46px; height: 4px; }
-    if !App.maximized: ResizeEdge { dir: 4; x: 8px; y: parent.height - 4px; width: parent.width - 16px; height: 4px; }
-    if !App.maximized: ResizeEdge { dir: 6; x: 0; y: 8px; width: 4px; height: parent.height - 16px; }
-    if !App.maximized: ResizeEdge { dir: 2; x: parent.width - 4px; y: 32px; width: 4px; height: parent.height - 40px; }
-    if !App.maximized: ResizeEdge { dir: 7; x: 0; y: 0; width: 8px; height: 8px; }
-    if !App.maximized: ResizeEdge { dir: 5; x: 0; y: parent.height - 8px; width: 8px; height: 8px; }
-    if !App.maximized: ResizeEdge { dir: 3; x: parent.width - 8px; y: parent.height - 8px; width: 8px; height: 8px; }
+    // На macOS winit не умеет drag_resize_window: окно тянется за системную рамку,
+    // свои края-захваты только мешают — убираем их.
+    if !App.maximized && !App.mac: ResizeEdge { dir: 0; x: 8px; y: 0; width: parent.width - 16px - 4 * 46px; height: 4px; }
+    if !App.maximized && !App.mac: ResizeEdge { dir: 4; x: 8px; y: parent.height - 4px; width: parent.width - 16px; height: 4px; }
+    if !App.maximized && !App.mac: ResizeEdge { dir: 6; x: 0; y: 8px; width: 4px; height: parent.height - 16px; }
+    if !App.maximized && !App.mac: ResizeEdge { dir: 2; x: parent.width - 4px; y: 32px; width: 4px; height: parent.height - 40px; }
+    if !App.maximized && !App.mac: ResizeEdge { dir: 7; x: 0; y: 0; width: 8px; height: 8px; }
+    if !App.maximized && !App.mac: ResizeEdge { dir: 5; x: 0; y: parent.height - 8px; width: 8px; height: 8px; }
+    if !App.maximized && !App.mac: ResizeEdge { dir: 3; x: parent.width - 8px; y: parent.height - 8px; width: 8px; height: 8px; }
 
     // Уведомление, как BaseNotification: полупрозрачная плашка, обложка 40 и текст.
     // Въезд и уход — переход Slide из react-toastify (`Toastify--animate` 0,7 с, кривая ease):
@@ -729,14 +732,14 @@ export component AppWindow inherits Window {
         width: parent.width;
         height: parent.height;
     }
-    if App.mini && App.classic: ResizeEdge { dir: 0; x: 8px; y: 0; width: parent.width - 16px; height: 4px; }
-    if App.mini && App.classic: ResizeEdge { dir: 4; x: 8px; y: parent.height - 4px; width: parent.width - 16px; height: 4px; }
-    if App.mini && App.classic: ResizeEdge { dir: 1; x: parent.width - 8px; y: 0; width: 8px; height: 8px; }
-    if App.mini && App.classic: ResizeEdge { dir: 6; x: 0; y: 8px; width: 4px; height: parent.height - 16px; }
-    if App.mini && App.classic: ResizeEdge { dir: 2; x: parent.width - 4px; y: 8px; width: 4px; height: parent.height - 16px; }
-    if App.mini && App.classic: ResizeEdge { dir: 7; x: 0; y: 0; width: 8px; height: 8px; }
-    if App.mini && App.classic: ResizeEdge { dir: 5; x: 0; y: parent.height - 8px; width: 8px; height: 8px; }
-    if App.mini && App.classic: ResizeEdge { dir: 3; x: parent.width - 8px; y: parent.height - 8px; width: 8px; height: 8px; }
+    if App.mini && App.classic && !App.mac: ResizeEdge { dir: 0; x: 8px; y: 0; width: parent.width - 16px; height: 4px; }
+    if App.mini && App.classic && !App.mac: ResizeEdge { dir: 4; x: 8px; y: parent.height - 4px; width: parent.width - 16px; height: 4px; }
+    if App.mini && App.classic && !App.mac: ResizeEdge { dir: 1; x: parent.width - 8px; y: 0; width: 8px; height: 8px; }
+    if App.mini && App.classic && !App.mac: ResizeEdge { dir: 6; x: 0; y: 8px; width: 4px; height: parent.height - 16px; }
+    if App.mini && App.classic && !App.mac: ResizeEdge { dir: 2; x: parent.width - 4px; y: 8px; width: 4px; height: parent.height - 16px; }
+    if App.mini && App.classic && !App.mac: ResizeEdge { dir: 7; x: 0; y: 0; width: 8px; height: 8px; }
+    if App.mini && App.classic && !App.mac: ResizeEdge { dir: 5; x: 0; y: parent.height - 8px; width: 8px; height: 8px; }
+    if App.mini && App.classic && !App.mac: ResizeEdge { dir: 3; x: parent.width - 8px; y: parent.height - 8px; width: 8px; height: 8px; }
 
     TipLayer {
         x: 0;

@@ -25,7 +25,7 @@ RS — копия официального приложения, только л
 
 ```bash
 rustup update stable
-git clone https://github.com/SpolzerMod/yamusic-rs
+git clone https://github.com/M1kage-dev/yamusic-rs
 cd yamusic-rs
 ```
 
@@ -100,11 +100,11 @@ cargo tests      # тесты ядра и десктопа
 ```
 
 Перед pull request `cargo lint` и `cargo tests` должны проходить без ошибок. CI потом прогоняет то же
-самое в `--release` на Windows и Linux и собирает все пакеты и APK, их можно скачать из артефактов
-прогона.
+самое в `--release` на Windows и Linux x86-64; по тегу он собирает универсальный macOS-образ
+и публикует только `.dmg` — Windows и Linux-пакеты выпускает апстрим.
 
-Лог приложения пишется в `%APPDATA%\yamusic-rs\log.txt` (на Linux `~/.config/yamusic-rs/log.txt`),
-в debug-сборке он дублируется в консоль.
+Лог приложения пишется в `%APPDATA%\yamusic-rs\log.txt` (на Linux `~/.config/yamusic-rs/log.txt`,
+на macOS `~/Library/Application Support/yamusic-rs/log.txt`), в debug-сборке он дублируется в консоль.
 
 ## Где что лежит
 

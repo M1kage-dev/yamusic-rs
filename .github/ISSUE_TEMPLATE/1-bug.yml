@@ -12,6 +12,8 @@ body:
     attributes:
       label: Система
       options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
         - Windows 11
         - Windows 10
         - Linux
@@ -23,8 +25,8 @@ body:
     id: version
     attributes:
       label: Версия RS
-      description: «Настройки → О приложении», на Android — внизу профиля.
-      placeholder: "1.2.0"
+      description: «Настройки → О приложении», на Android — внизу профиля. На macOS ещё приложите журнал `~/Library/Application Support/yamusic-rs/log.txt`.
+      placeholder: "1.0.14"
     validations:
       required: true
 

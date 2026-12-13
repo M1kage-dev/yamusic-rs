@@ -600,15 +600,17 @@ export component ClassicShell inherits Rectangle {
         clip: true;
 
         // Строка заголовка: значок 20 или «Назад» в колонке 48 и название 12.
+        // На macOS слева сверху системный «светофор» — шапку сдвигаем за него.
+        property <length> mac-indent: App.mac && !App.fullscreen ? 80px : 0px;
         if !root.back: Image {
-            x: 14px;
+            x: 14px + mac-indent;
             y: 6px;
             width: 20px;
             height: 20px;
             source: Classic.dark ? Icons.logo-mark-dark : Icons.logo-mark;
         }
         if root.back: Rectangle {
-            x: 0;
+            x: mac-indent;
             y: 0;
             width: Classic.pane-compact;
             height: 32px;
@@ -624,7 +626,7 @@ export component ClassicShell inherits Rectangle {
             }
         }
         if !compact: Text {
-            x: 60px;
+            x: 60px + mac-indent;
             y: 0;
             height: 32px;
             text: App.app-name;

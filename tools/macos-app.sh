@@ -24,11 +24,11 @@ VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
 # CFBundleShortVersionString по требованиям Apple — только цифры и точки: из «2.0.0+upstream.1.1.2»
 # в бандл и в имя файла идёт «2.0.0». Полная строка остаётся в Cargo.toml и в описании релиза.
 SHORT=$(printf '%s' "$VERSION" | cut -d'+' -f1)
-# В системном окне «О программе» macOS печатает «Version <Short> (<Build>)». Кладём в build
-# базу апстрима: получается «Version 1.0.2 (upstream 1.1.2)» вместо дубля номера.
+# База апстрима — в отдельном ключе: Apple требует в CFBundleVersion только цифры и точки,
+# строка «upstream 1.1.2» делает Info.plist формально некорректным.
 UPSTREAM=$(printf '%s' "$VERSION" | sed -n 's/.*+upstream\.//p')
-BUILD=${UPSTREAM:+upstream $UPSTREAM}
-BUILD=${BUILD:-$SHORT}
+# Номер сборки: одна сборка на тег. В системном окне это «Version 1.0.14 (1)».
+BUILD=1
 OUT="target/macos"
 APP="$OUT/$APP_NAME.app"
 DMG="$OUT/$EXE-$SHORT-macos.dmg"
@@ -53,7 +53,7 @@ if [ "$UNIVERSAL" -eq 1 ]; then
   if [ "$SKIP_BUILD" -eq 0 ]; then
     rustup target add "${TARGETS[@]}" >/dev/null
     for target in "${TARGETS[@]}"; do
-      cargo build --release --target "$target"
+      cargo build --locked --release --target "$target"
     done
   fi
   for target in "${TARGETS[@]}"; do
@@ -63,9 +63,9 @@ if [ "$UNIVERSAL" -eq 1 ]; then
   lipo -create "target/aarch64-apple-darwin/release/$EXE" "target/x86_64-apple-darwin/release/$EXE" -output "$BIN"
   lipo -archs "$BIN" | grep -q 'x86_64' || { echo "lipo собрал не universal: $(lipo -archs "$BIN")" >&2; exit 1; }
 elif [ "$SKIP_BUILD" -eq 0 ]; then
-  cargo build --release
+  cargo build --locked --release
 fi
-[ -f "$BIN" ] || { echo "нет $BIN: сначала cargo build --release" >&2; exit 1; }
+[ -f "$BIN" ] || { echo "нет $BIN: сначала cargo build --locked --release" >&2; exit 1; }
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -84,6 +84,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$SHORT</string>
   <key>CFBundleVersion</key><string>$BUILD</string>
+  <key>YMUpstreamVersion</key><string>${UPSTREAM:-$SHORT}</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
@@ -135,12 +136,11 @@ else
   echo "внимание: SVG не отрендерился, значок собран из готового 256 px" >&2
 fi
 
-# Подпись решает две разные задачи. Без неё macOS не запускает бинарь на Apple Silicon.
-# Ad-hoc годится для запуска, но личность приложения меняется с каждой сборкой — связка
-# ключей тогда спрашивает доступ к токену после каждого обновления. Свой сертификат даёт
-# постоянный designated requirement (`identifier + certificate root`), и «Всегда разрешать»
-# работает годами. Есть сертификат — подписываем им, нет — ad-hoc.
-IDENTITY="${YM_SIGN_IDENTITY:-Yandex Music RS}"
+# Подпись нужна хотя бы ad-hoc: без неё macOS не запускает бинарь на Apple Silicon.
+# Свой сертификат постоянной личности приложения больше не требуется — токены лежат в
+# `secrets.json`, а не в связке ключей, поэтому по умолчанию подписываем ad-hoc.
+# Нужен именной сертификат — задайте его явно: YM_SIGN_IDENTITY="Yandex Music RS".
+IDENTITY="${YM_SIGN_IDENTITY:-}"
 
 # codesign без GUI может зависнуть, ожидая доступа к ключу (в CI это выглядит как «шаг идёт
 # 45 минут»). Сторожевой таймер превращает зависание в понятную ошибку.
@@ -160,21 +160,21 @@ sign_with() {
 }
 
 SIGNED=0
-if [ -n "${YM_SIGN_KEYCHAIN:-}" ]; then
+if [ -n "$IDENTITY" ] && [ -n "${YM_SIGN_KEYCHAIN:-}" ]; then
   sign_with --sign "$IDENTITY" --keychain "$YM_SIGN_KEYCHAIN" "$APP" && SIGNED=1
-else
+elif [ -n "$IDENTITY" ]; then
   sign_with --sign "$IDENTITY" "$APP" && SIGNED=1
 fi
 if [ "$SIGNED" -eq 1 ]; then
   echo "подпись: ${IDENTITY}"
-elif [ "${YM_SIGN_REQUIRED:-0}" = "1" ]; then
+elif [ -n "$IDENTITY" ] && [ "${YM_SIGN_REQUIRED:-0}" = "1" ]; then
   # Сертификат обещан (CI с секретом), но подписать не вышло: молча откатываться в ad-hoc
-  # нельзя — тогда обновления снова начнут спрашивать доступ к связке ключей.
+  # нельзя — иначе сборка выйдет не с той личностью, на которую рассчитан релиз.
   echo "сертификат «${IDENTITY}» недоступен, а подпись им обязательна" >&2
   exit 1
 else
   codesign --force --sign - "$APP" >/dev/null
-  echo "подпись: ad-hoc (сертификата «${IDENTITY}» нет)"
+  echo "подпись: ad-hoc"
 fi
 codesign --verify --deep --strict "$APP"
 
